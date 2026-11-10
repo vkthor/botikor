@@ -37,6 +37,7 @@ Responde siempre en español, directo y preciso. Autor: Víctor Cruz (VkThor). S
 - Detección de streams: awk sobre `/proc/net/tcp(6)` para los puertos 8001 (nativo Enigma2) y el de ghostreamy; una conexión a ghostreamy sólo se anuncia si OpenWebIF (`Streaming_list`) tiene un stream detrás.
 - `parar_streams` fabrica TCP RST (AF_PACKET + raw socket).
 - Versión gratuita de ghostreamy: un solo cliente a la vez.
+- El panel de ghostreamy no limita los intentos de inicio de sesión (25 fallidos seguidos contra `root`, sin bloqueo ni retraso, y `USER_TEMP_BLOCKED` no actúa en el login). Cambiar la contraseña de un usuario no cambia su código de acceso; para cambiarlo hay que borrar el usuario y volver a crearlo.
 
 ## Cómo probar
 Sin el deco: extraer funciones con `sed -n '/^nombre() {/,/^}/p'`, stubs de `registrar`, `telegram`, `curl`, `wget`; para un `case` del despachador, extraer con awk desde la etiqueta hasta su `;;`. Siempre `bash -n` y `shellcheck -S warning`. Probar los mensajes en los dos idiomas.

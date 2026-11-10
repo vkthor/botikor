@@ -30,7 +30,7 @@ Sólo obedece a **tu** chat de Telegram; los mensajes de cualquier otra persona 
   - en OpenWebIF: **«Saltar antes del Stream»** (en inglés, *Zap before streaming*).
 - Un **bot de Telegram** propio, creado con [@BotFather](https://t.me/BotFather).
 - Opcional: **OSCam** con su log activado, para que `/estado` diga si se está descifrando bien.
-- Opcional: abrir en el router el puerto de ghostreamy, para ver los canales fuera de casa con `/canal`.
+- Opcional: abrir en el router el puerto de ghostreamy, para ver los canales fuera de casa con `/canal`. Antes, lee [Seguridad](SECURITY.es.md).
 
 ## Instalación rápida
 

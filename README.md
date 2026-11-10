@@ -30,7 +30,7 @@ It only obeys **your** Telegram chat; messages from anyone else are ignored.
   - in OpenWebIF: **"Zap before streaming"**.
 - A **Telegram bot** of your own, created with [@BotFather](https://t.me/BotFather).
 - Optional: **OSCam** with its log enabled, so that `/status` can tell whether decryption is working.
-- Optional: the ghostreamy port opened on the router, to watch channels away from home with `/channel`.
+- Optional: the ghostreamy port opened on the router, to watch channels away from home with `/channel`. Read [Security](SECURITY.md) first.
 
 ## Quick install
 
