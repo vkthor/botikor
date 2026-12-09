@@ -7,7 +7,7 @@
 **English**
 
 - **`/update_channels` tells you which list it has downloaded and what has changed**: the name of the list in ghostreamy (for example «Vk»), the new and removed channels, whether the channel numbers have changed, and whether it is a different list from the one you had. If nothing has changed, it suggests you may have edited another of your lists.
-- **Clear errors when the list link stops working**, and how to fix it: ghostreamy rejects the link (the user or its password changed), the list arrives empty (it was deleted), or ghostreamy doesn't answer. The bot keeps the previous list.
+- **Clear errors when the list link stops working**, and how to fix it: ghostreamy rejects the link (the user was deleted or created again), the list arrives empty (it was deleted), or ghostreamy doesn't answer. The bot keeps the previous list.
 - **At startup**, the bot downloads the list again after a minute (ghostreamy starts later than the bot) and tells you if it has changed. The start-up message says how many channels there are and from which list, and warns you if there is no list or the recordings folder doesn't exist.
 - **`/status`** shows the channel and the programme being watched (before, it showed the programme as if it were the channel) and whether the list link works.
 - **`/zap` checks with OpenWebIF that the box has changed channel** and tells you if it hasn't (and which settings to check), if it was already on that channel, if the box is in standby, if ghostreamy no longer has that channel (old list), or if ghostreamy doesn't let it change because someone else is watching another channel (the free version only allows one client at a time).
@@ -22,7 +22,7 @@
 **Español**
 
 - **`/actualizar_canales` te dice qué lista ha descargado y qué ha cambiado**: el nombre de la lista en ghostreamy (por ejemplo «Vk»), los canales nuevos y los quitados, si han cambiado los números de canal y si es una lista distinta de la que tenías. Si no ha cambiado nada, te sugiere que quizá has editado otra de tus listas.
-- **Errores claros cuando el enlace de la lista deja de funcionar**, y cómo arreglarlo: ghostreamy rechaza el enlace (ha cambiado el usuario o su contraseña), la lista llega vacía (se ha borrado) o ghostreamy no responde. El bot se queda con la lista anterior.
+- **Errores claros cuando el enlace de la lista deja de funcionar**, y cómo arreglarlo: ghostreamy rechaza el enlace (se ha borrado el usuario o se ha vuelto a crear), la lista llega vacía (se ha borrado) o ghostreamy no responde. El bot se queda con la lista anterior.
 - **Al arrancar**, el bot vuelve a descargar la lista pasado un minuto (ghostreamy arranca después que el bot) y te avisa si ha cambiado. El aviso de arranque dice cuántos canales hay y de qué lista, y avisa si no hay lista o si no existe la carpeta de grabaciones.
 - **`/estado`** muestra el canal y el programa que se ven (antes enseñaba el programa como si fuera el canal) y si el enlace de la lista funciona.
 - **`/zap` comprueba con OpenWebIF que el deco ha cambiado de canal** y te dice si no lo ha hecho (y qué ajustes revisar), si ya estaba en ese canal, si el deco está en standby, si ghostreamy ya no tiene ese canal (lista vieja) o si ghostreamy no deja cambiar porque otro cliente está viendo otro canal (la versión gratuita sólo admite uno a la vez).

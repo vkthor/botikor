@@ -43,7 +43,7 @@ Si contesta que ghostreamy «no deja cambiar de canal mientras está dando …»
 ## `/lista` dice que no hay canales, o `/actualizar_canales` falla
 
 - `/estado` te dice si **ghostreamy responde** y si **el enlace de la lista funciona**.
-- **«ghostreamy rechaza el enlace de la lista (HTTP 401)»:** la «m3u URL» ya no vale. Pasa si cambiaste o borraste el usuario de ghostreamy, o su contraseña. Cópiala otra vez de ghostreamy → Listas y vuelve a configurar el bot.
+- **«ghostreamy rechaza el enlace de la lista (HTTP 401)»:** la «m3u URL» ya no vale. Pasa si borraste el usuario de ghostreamy o lo volviste a crear (cada usuario tiene su código; cambiarle la contraseña no lo cambia). Cópiala otra vez de ghostreamy → Listas y vuelve a configurar el bot.
 - **«la lista llega vacía»:** esa lista ya no existe en ghostreamy, o no tiene canales. Pasa si la borraste o si creaste otra (cada lista tiene su propio enlace). Haz lo mismo: copia la «m3u URL» de la lista buena y vuelve a configurar el bot.
 - **«ghostreamy no responde en el puerto …»:** ghostreamy no está en marcha, o escucha en otro puerto.
 

@@ -43,7 +43,7 @@ If it answers that ghostreamy "does not allow changing channel while it is givin
 ## `/list` says there are no channels, or `/update_channels` fails
 
 - `/status` tells you whether **ghostreamy answers** and whether **the list link works**.
-- **"ghostreamy rejects the list link (HTTP 401)":** the "m3u URL" is no longer valid. It happens if you changed or deleted the ghostreamy user, or its password. Copy it again from ghostreamy → Lists and set up the bot again.
+- **"ghostreamy rejects the list link (HTTP 401)":** the "m3u URL" is no longer valid. It happens if you deleted the ghostreamy user or created it again (each user has its own code; changing its password doesn't change it). Copy it again from ghostreamy → Lists and set up the bot again.
 - **"the list arrives empty":** that list no longer exists in ghostreamy, or it has no channels. It happens if you deleted it or created another one (each list has its own link). Do the same: copy the "m3u URL" of the right list and set up the bot again.
 - **"ghostreamy does not answer on port …":** ghostreamy is not running, or it listens on another port.
 

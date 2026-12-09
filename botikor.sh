@@ -245,8 +245,8 @@ bajar_lista() {
 			LISTA_ERROR=$(t "ghostreamy no responde${puerto:+ en el puerto $puerto} (¿está en marcha?)${error:+: $error}" \
 				"ghostreamy does not answer${puerto:+ on port $puerto} (is it running?)${error:+: $error}") ;;
 		401|403)
-			LISTA_ERROR=$(t "ghostreamy rechaza el enlace de la lista (HTTP $codigo): la clave de usuario que lleva ya no vale (¿has cambiado o borrado el usuario de ghostreamy, o su contraseña?)" \
-				"ghostreamy rejects the list link (HTTP $codigo): the user key it contains is no longer valid (have you changed or deleted the ghostreamy user, or its password?)") ;;
+			LISTA_ERROR=$(t "ghostreamy rechaza el enlace de la lista (HTTP $codigo): el código de usuario que lleva ya no vale (¿has borrado el usuario de ghostreamy, o lo has vuelto a crear?)" \
+				"ghostreamy rejects the list link (HTTP $codigo): the user code it contains is no longer valid (have you deleted the ghostreamy user, or created it again?)") ;;
 		404)
 			LISTA_ERROR=$(t "ghostreamy no conoce esa dirección (HTTP 404): el enlace de la lista está mal copiado" \
 				"ghostreamy does not know that address (HTTP 404): the list link is not copied correctly") ;;
