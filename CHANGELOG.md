@@ -2,6 +2,38 @@
 
 **English** first, then **Español**.
 
+## v1.0.3 — December 2026
+
+**English**
+
+- **`/update_channels` tells you which list it has downloaded and what has changed**: the name of the list in ghostreamy (for example «Vk»), the new and removed channels, whether the channel numbers have changed, and whether it is a different list from the one you had. If nothing has changed, it suggests you may have edited another of your lists.
+- **Clear errors when the list link stops working**, and how to fix it: ghostreamy rejects the link (the user or its password changed), the list arrives empty (it was deleted), or ghostreamy doesn't answer. The bot keeps the previous list.
+- **At startup**, the bot downloads the list again after a minute (ghostreamy starts later than the bot) and tells you if it has changed. The start-up message says how many channels there are and from which list, and warns you if there is no list or the recordings folder doesn't exist.
+- **`/status`** shows the channel and the programme being watched (before, it showed the programme as if it were the channel) and whether the list link works.
+- **`/zap` checks with OpenWebIF that the box has changed channel** and tells you if it hasn't (and which settings to check), if it was already on that channel, if the box is in standby, if ghostreamy no longer has that channel (old list), or if ghostreamy doesn't let it change because someone else is watching another channel (the free version only allows one client at a time).
+- **New version notice**: at startup, once a day at 12:00 and in `/status` (in a separate message, so the summary doesn't wait). It only checks; to install it, `/update_botikor`.
+- The bot answers straight away: it no longer waits up to 5 seconds between checks.
+- Switching on, standby, power off and reboot tell you if OpenWebIF hasn't accepted the order, and why.
+- It tells you if Telegram has not delivered the whole channel list or the log, and how long it was without a connection to Telegram after an outage of 5 minutes or more.
+- A second BOTikor doesn't start on the same box if one is already running. If another program reads the messages of the same bot (for example, another box with the same token), the bot tells you. If Telegram stops accepting the token, the log explains how to set the new one.
+- Fixed: `/zap 0`, `/channel 0` and `/lan_0` went to the first channel or interface instead of saying it doesn't exist.
+- `/channel X` says so when it can't build the public URL, instead of sending one that wouldn't work.
+
+**Español**
+
+- **`/actualizar_canales` te dice qué lista ha descargado y qué ha cambiado**: el nombre de la lista en ghostreamy (por ejemplo «Vk»), los canales nuevos y los quitados, si han cambiado los números de canal y si es una lista distinta de la que tenías. Si no ha cambiado nada, te sugiere que quizá has editado otra de tus listas.
+- **Errores claros cuando el enlace de la lista deja de funcionar**, y cómo arreglarlo: ghostreamy rechaza el enlace (ha cambiado el usuario o su contraseña), la lista llega vacía (se ha borrado) o ghostreamy no responde. El bot se queda con la lista anterior.
+- **Al arrancar**, el bot vuelve a descargar la lista pasado un minuto (ghostreamy arranca después que el bot) y te avisa si ha cambiado. El aviso de arranque dice cuántos canales hay y de qué lista, y avisa si no hay lista o si no existe la carpeta de grabaciones.
+- **`/estado`** muestra el canal y el programa que se ven (antes enseñaba el programa como si fuera el canal) y si el enlace de la lista funciona.
+- **`/zap` comprueba con OpenWebIF que el deco ha cambiado de canal** y te dice si no lo ha hecho (y qué ajustes revisar), si ya estaba en ese canal, si el deco está en standby, si ghostreamy ya no tiene ese canal (lista vieja) o si ghostreamy no deja cambiar porque otro cliente está viendo otro canal (la versión gratuita sólo admite uno a la vez).
+- **Aviso de versión nueva**: al arrancar, una vez al día a las 12:00 y en `/estado` (en un mensaje aparte, para que el resumen no espere). Sólo avisa; para instalarla, `/actualizar_botikor`.
+- El bot contesta al momento: ya no espera hasta 5 segundos entre consulta y consulta.
+- Encender, suspender, apagar y reiniciar te dicen si OpenWebIF no ha aceptado la orden, y por qué.
+- Te avisa si Telegram no ha entregado entera la lista de canales o el log, y de cuánto tiempo ha estado sin conexión con Telegram tras un corte de 5 minutos o más.
+- No arranca un segundo BOTikor en el mismo deco si ya hay uno en marcha. Si otro programa lee los mensajes del mismo bot (por ejemplo, otro deco con el mismo token), el bot te avisa. Si Telegram deja de aceptar el token, el log explica cómo poner el nuevo.
+- Corregido: `/zap 0`, `/canal 0` y `/lan_0` iban al primer canal o interfaz en vez de decir que no existe.
+- `/canal X` avisa cuando no puede montar la URL pública, en vez de mandar una que no funcionaría.
+
 ## v1.0.2 — November 2026
 
 **English**

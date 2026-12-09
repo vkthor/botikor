@@ -18,7 +18,7 @@ The bot speaks **English or Spanish**: you choose when you install it, and you c
 - **Tells you** when a recording starts and when someone starts or stops watching a stream (with their IP and the channel).
 - **Cuts the streams** in progress (`/stop_stream`).
 - **`/status`**: at a glance, whether everything works (OpenWebIF, ghostreamy, OSCam, channels, recordings…).
-- **Updates itself** from this repository when you ask it to.
+- **Updates itself** from this repository when you ask it to, and tells you when there is a new version (at startup, once a day and in `/status`).
 
 It only obeys **your** Telegram chat; messages from anyone else are ignored.
 

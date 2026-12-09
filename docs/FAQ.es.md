@@ -20,29 +20,40 @@ Antes que nada: envía **`/estado`** al bot. En un mensaje te dice qué responde
    ```
 
    - **`ERROR: no existe .../botikor.conf`:** el bot no está configurado. Lánzalo a mano una vez, desde una terminal: `/usr/script/botikor.sh`.
-   - **`getUpdates sin respuesta valida`:** el deco no tiene Internet, o el token ya no vale (por ejemplo, porque lo regeneraste en @BotFather). Para cambiar el token, sigue estos pasos:
+   - **`getUpdates sin respuesta valida`:** el deco no tiene Internet.
+   - **`Telegram rechaza el TOKEN`:** el token ya no vale (por ejemplo, porque lo regeneraste en @BotFather). Para cambiar el token, sigue estos pasos:
      1. para el bot con `/etc/init.d/botikor stop`;
      2. lanza `/usr/script/botikor.sh --configurar`.
 3. **¿Le escribes desde el chat correcto?** El bot sólo obedece al chat que se configuró y no contesta a nadie más. Si cambiaste de cuenta de Telegram, vuelve a configurarlo.
-4. **¿Hay dos bots usando el mismo token?** Por ejemplo, otra copia del script en otro deco. Telegram reparte los mensajes entre los dos y cada uno ve sólo una parte. Usa un bot distinto para cada deco.
+4. **¿Hay dos bots usando el mismo token?** Por ejemplo, otra copia del script en otro deco. Telegram reparte los mensajes entre los dos y cada uno ve sólo una parte. El bot te avisa («otro programa está leyendo los mensajes de este bot»). Usa un bot distinto para cada deco. En un mismo deco no pasa: si ya hay un BOTikor en marcha, no arranca otro.
 
-## `/zap` contesta, pero la tele no cambia de canal
+## `/zap` dice que el deco no ha cambiado de canal
 
-Faltan los dos ajustes de «zap» (ver la [guía de instalación](INSTALACION.md), pasos 1 y 2):
+Después de cada `/zap` el bot pregunta a OpenWebIF en qué canal está el deco. Si te contesta «He pedido el zap a X, pero el deco está en Y», faltan los dos ajustes de «zap» (ver la [guía de instalación](INSTALACION.md), pasos 1 y 2):
 
 - en el **usuario de ghostreamy**: «Forzar zap antes de reproducir un canal»;
 - en **OpenWebIF**: «Saltar antes del Stream» (*Zap before streaming*).
 
-Hacen falta **los dos**. El bot no puede comprobar si la tele ha cambiado: sólo pide el canal a ghostreamy.
+Hacen falta **los dos**.
+
+Si contesta que ghostreamy «ya no tiene ese canal (HTTP 404)», la lista que tiene cargada el bot es vieja: manda `/actualizar_canales`.
+
+Si contesta que ghostreamy «no deja cambiar de canal mientras está dando …», alguien está viendo otro canal por ghostreamy: la versión gratuita sólo admite un cliente a la vez. Prueba otra vez cuando termine (o con `/parar_stream`).
 
 ## `/lista` dice que no hay canales, o `/actualizar_canales` falla
 
-- `/estado` te dice si **ghostreamy responde** y de dónde sale la lista.
-- **«no se ha podido descargar (… 401)»:** la «m3u URL» ya no vale. Pasa si cambiaste la contraseña o borraste la lista en ghostreamy. Cópiala otra vez de ghostreamy → Listas y vuelve a configurar el bot.
-- **«no se ha podido descargar (… Couldn't connect)»:** ghostreamy no está en marcha, o escucha en otro puerto.
-- **«lo descargado no es una lista m3u con canales»:** la dirección no es la del botón «m3u URL», o la lista está vacía.
+- `/estado` te dice si **ghostreamy responde** y si **el enlace de la lista funciona**.
+- **«ghostreamy rechaza el enlace de la lista (HTTP 401)»:** la «m3u URL» ya no vale. Pasa si cambiaste o borraste el usuario de ghostreamy, o su contraseña. Cópiala otra vez de ghostreamy → Listas y vuelve a configurar el bot.
+- **«la lista llega vacía»:** esa lista ya no existe en ghostreamy, o no tiene canales. Pasa si la borraste o si creaste otra (cada lista tiene su propio enlace). Haz lo mismo: copia la «m3u URL» de la lista buena y vuelve a configurar el bot.
+- **«ghostreamy no responde en el puerto …»:** ghostreamy no está en marcha, o escucha en otro puerto.
 
 Si `/actualizar_canales` falla, el bot sigue usando la lista anterior.
+
+## `/actualizar_canales` no trae los cambios que he hecho en ghostreamy
+
+El bot te dice siempre qué lista ha descargado (el nombre que tiene en ghostreamy, por ejemplo «Vk») y qué ha cambiado. Si te contesta «Sin cambios», seguramente has editado **otra** de tus listas: el bot sólo descarga la de su «m3u URL». O haces los cambios en la lista que te nombra, o copias la «m3u URL» de la otra en ghostreamy → Listas y vuelves a configurar el bot.
+
+Al arrancar, el bot vuelve a descargar la lista por su cuenta y te avisa si ha cambiado.
 
 ## El enlace de `/canal` no funciona fuera de casa
 

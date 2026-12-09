@@ -21,7 +21,7 @@
 # linea debe empezar por VERSION=, ir entre comillas y ser la PRIMERA del
 # fichero que lo haga. Los cambios de cada version: CHANGELOG.md. Al mostrarla
 # se escribe con v delante (v1.0.1), igual que la etiqueta de la release.
-VERSION="1.0.2"
+VERSION="1.0.3"
 # REPO_GITHUB: repositorio de GitHub donde se publican las versiones. Cada una
 # es una "release" con etiqueta vX.Y.Z y dos ficheros: botikor.sh (sin ninguna
 # configuracion: esta va en botikor.conf) y botikor.sh.sha256 (su huella). Lo usan
@@ -218,29 +218,70 @@ url_lista_segura() {
 	printf '%s\n' "$1" | sed -E "s#^(https?://[^/]+)/.*#\\1/... $(t '(ruta oculta)' '(path hidden)')#"
 }
 
-# descargar_lista URL FICHERO: descarga la lista y, si es una lista m3u con
-# canales, sustituye FICHERO (el anterior queda en FICHERO.anterior). Deja en
-# LISTA_CANALES los canales distintos (por tvg-name) y en LISTA_ERROR el motivo
-# si falla; en ese caso FICHERO no se toca.
-descargar_lista() {
-	local url="$1" destino="$2" tmp="$2.descarga" n_inf n_url
+# bajar_lista URL FICHERO: descarga la lista en FICHERO y comprueba que sea una
+# lista m3u con canales. Si falla, borra FICHERO, deja el motivo en LISTA_ERROR
+# (pensado para la persona: dice que pasa y, si se sabe, por que) y devuelve 1.
+# ghostreamy contesta 401 si la clave del usuario que va en la URL no vale, y
+# 200 con una lista sin canales si la lista no existe (o esta vacia).
+bajar_lista() {
+	local url="$1" tmp="$2" codigo error n_inf n_url puerto
 	LISTA_ERROR=""
-	LISTA_CANALES=0
 	rm -f "$tmp"
-	if ! LISTA_ERROR=$(curl -fsS --max-time 30 -o "$tmp" "$url" 2>&1); then
-		LISTA_ERROR="$(t 'no se ha podido descargar' 'could not download it') ($(printf '%s' "$LISTA_ERROR" | head -n 1))"
+	codigo=$(curl -sS --max-time 30 -o "$tmp" -w '%{http_code}' "$url" 2>"$tmp.err")
+	error=$(head -n 1 "$tmp.err" 2>/dev/null)
+	rm -f "$tmp.err"
+	puerto=$(printf '%s' "$url" | sed -nE 's#^https?://[^/]*:([0-9]+)/.*#\1#p')
+	# LISTA_FALLO: red (no responde), enlace (el enlace ya no vale: hay que
+	# copiarlo otra vez), http (otro error) o formato (no es una lista m3u).
+	case "$codigo" in
+		200) LISTA_FALLO="" ;;
+		""|000) LISTA_FALLO="red" ;;
+		401|403|404) LISTA_FALLO="enlace" ;;
+		*) LISTA_FALLO="http" ;;
+	esac
+	case "$codigo" in
+		200) ;;
+		""|000)
+			LISTA_ERROR=$(t "ghostreamy no responde${puerto:+ en el puerto $puerto} (¿está en marcha?)${error:+: $error}" \
+				"ghostreamy does not answer${puerto:+ on port $puerto} (is it running?)${error:+: $error}") ;;
+		401|403)
+			LISTA_ERROR=$(t "ghostreamy rechaza el enlace de la lista (HTTP $codigo): la clave de usuario que lleva ya no vale (¿has cambiado o borrado el usuario de ghostreamy, o su contraseña?)" \
+				"ghostreamy rejects the list link (HTTP $codigo): the user key it contains is no longer valid (have you changed or deleted the ghostreamy user, or its password?)") ;;
+		404)
+			LISTA_ERROR=$(t "ghostreamy no conoce esa dirección (HTTP 404): el enlace de la lista está mal copiado" \
+				"ghostreamy does not know that address (HTTP 404): the list link is not copied correctly") ;;
+		*)
+			LISTA_ERROR=$(t "ghostreamy ha contestado con un error (HTTP $codigo)" "ghostreamy has answered with an error (HTTP $codigo)") ;;
+	esac
+	if [ -z "$LISTA_ERROR" ]; then
+		n_inf=$(grep -c '^#EXTINF' "$tmp" 2>/dev/null)
+		n_url=$(grep -cE '^https?://' "$tmp" 2>/dev/null)
+		if ! head -n 5 "$tmp" 2>/dev/null | grep -q '#EXTM3U'; then
+			LISTA_FALLO="formato"
+			LISTA_ERROR=$(t "lo descargado no es una lista m3u" "what was downloaded is not an m3u list")
+		elif [ "${n_inf:-0}" -eq 0 ] || [ "${n_url:-0}" -eq 0 ]; then
+			LISTA_FALLO="enlace"
+			LISTA_ERROR=$(t "la lista llega vacía: en ghostreamy esa lista ya no existe o no tiene canales (¿la has borrado, o has creado otra con otro enlace?)" \
+				"the list arrives empty: in ghostreamy that list no longer exists or has no channels (have you deleted it, or created another one with another link?)")
+		fi
+	fi
+	if [ -n "$LISTA_ERROR" ]; then
 		rm -f "$tmp"
 		return 1
 	fi
-	n_inf=$(grep -c '^#EXTINF' "$tmp" 2>/dev/null)
-	n_url=$(grep -cE '^https?://' "$tmp" 2>/dev/null)
-	if ! head -n 5 "$tmp" | grep -q '#EXTM3U' || [ "${n_inf:-0}" -eq 0 ] || [ "${n_url:-0}" -eq 0 ]; then
-		LISTA_ERROR=$(t "lo descargado no es una lista m3u con canales" "what was downloaded is not an m3u list with channels")
-		rm -f "$tmp"
-		return 1
-	fi
+	return 0
+}
+
+# descargar_lista URL FICHERO: baja la lista (bajar_lista) y, si vale, sustituye
+# FICHERO (el anterior queda en FICHERO.anterior). Deja en LISTA_CANALES los
+# canales distintos (por tvg-name) y en LISTA_ERROR el motivo si falla; en ese
+# caso FICHERO no se toca.
+descargar_lista() {
+	local url="$1" destino="$2" tmp="$2.descarga"
+	LISTA_CANALES=0
+	bajar_lista "$url" "$tmp" || return 1
 	LISTA_CANALES=$(grep -o 'tvg-name="[^"]*"' "$tmp" | sort -u | grep -c .)
-	[ "$LISTA_CANALES" -gt 0 ] || LISTA_CANALES=$n_inf
+	[ "$LISTA_CANALES" -gt 0 ] || LISTA_CANALES=$(grep -c '^#EXTINF' "$tmp")
 	mkdir -p "$(dirname "$destino")"
 	[ -f "$destino" ] && cp -p "$destino" "$destino.anterior"
 	if ! mv "$tmp" "$destino"; then
@@ -249,6 +290,112 @@ descargar_lista() {
 		return 1
 	fi
 	return 0
+}
+
+# Quita tildes, eñes y los signos de apertura (¿ ¡) de un texto: los mensajes de
+# la terminal van sin ellos. Solo se usa en la configuracion inicial.
+sin_tildes() {
+	python3 -c '
+import sys, unicodedata
+s = sys.stdin.read().replace("¿", "").replace("¡", "")
+sys.stdout.write("".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c)))' 2>/dev/null
+}
+
+# LISTAS: lo que se cuenta de una lista de canales a la persona. Lee una lista
+# m3u (empieza por #EXTM3U) o un canales.tsv (nombre, URL, URL transcodificada,
+# grupo). El grupo (group-title) es el nombre del bouquet de ghostreamy, y es lo
+# que permite saber de un vistazo cual de las listas del usuario se ha bajado.
+#   listas_info FICHERO           "N<TAB>grupos": canales y grupos ("Vk, Cine")
+#   listas_cambios ANTES DESPUES  lineas para Telegram con lo que ha cambiado; la
+#                                 primera es una marca: IGUAL, ORDEN (mismos
+#                                 canales en otro orden), NUEVA (sin canales
+#                                 comunes: otra lista), CAMBIOS (los numeros de
+#                                 siempre siguen valiendo) o NUMEROS (cambian los
+#                                 numeros de canal)
+listas_py() {
+	IDIOMA="$IDIOMA" python3 - "$@" 2>/dev/null <<-'PYEOF'
+	import os, re, sys
+
+	def T(es, en):
+	    return en if os.environ.get("IDIOMA") == "en" else es
+
+	def leer(ruta):
+	    """[(nombre, grupo)] en orden, sin repetidos."""
+	    try:
+	        with open(ruta, encoding="utf-8", errors="replace") as f:
+	            lineas = f.read().splitlines()
+	    except OSError:
+	        return None
+	    vistos, canales = set(), []
+	    if lineas and lineas[0].lstrip("﻿").startswith("#EXTM3U") or any(l.startswith("#EXTINF") for l in lineas[:5]):
+	        for i, l in enumerate(lineas):
+	            if not l.startswith("#EXTINF"):
+	                continue
+	            m = re.search(r'tvg-name="([^"]*)"', l)
+	            url = lineas[i + 1].strip() if i + 1 < len(lineas) else ""
+	            if not m or not url.startswith("http") or m.group(1) in vistos:
+	                continue
+	            g = re.search(r'group-title="([^"]*)"', l)
+	            vistos.add(m.group(1))
+	            canales.append((m.group(1), g.group(1) if g else ""))
+	    else:
+	        for l in lineas:
+	            c = l.split("\t")
+	            if c[0] and c[0] not in vistos:
+	                vistos.add(c[0])
+	                canales.append((c[0], c[3] if len(c) > 3 else ""))
+	    return canales
+
+	def grupos(canales):
+	    g = []
+	    for _, x in canales:
+	        if x and x not in g:
+	            g.append(x)
+	    return g
+
+	def nombres(lista, maximo=8):
+	    if len(lista) <= maximo:
+	        return ", ".join(lista)
+	    return ", ".join(lista[:maximo]) + T(" y %d más", " and %d more") % (len(lista) - maximo)
+
+	modo = sys.argv[1]
+	if modo == "info":
+	    c = leer(sys.argv[2]) or []
+	    print("%d\t%s" % (len(c), ", ".join(grupos(c))))
+	    sys.exit(0)
+
+	antes, despues = leer(sys.argv[2]), leer(sys.argv[3])
+	if antes is None or despues is None:
+	    sys.exit(1)
+	n_antes = [n for n, _ in antes]
+	n_desp = [n for n, _ in despues]
+	g_antes, g_desp = grupos(antes), grupos(despues)
+	nuevos = [n for n in n_desp if n not in set(n_antes)]
+	quitados = [n for n in n_antes if n not in set(n_desp)]
+
+	if n_antes == n_desp:
+	    print("IGUAL")
+	    print(T("Sin cambios: son los mismos canales que ya tenía.", "No changes: they are the same channels I already had."))
+	elif not nuevos and not quitados:
+	    print("ORDEN")
+	    print(T("Son los mismos canales, pero en otro orden: los números han cambiado (míralos con /lista).",
+	            "They are the same channels, but in another order: the numbers have changed (see them with /list)."))
+	elif n_antes and len(quitados) == len(n_antes):
+	    print("NUEVA")
+	    print(T("Es otra lista: no tiene ningún canal de la anterior%s." % (" (" + ", ".join(g_antes) + ")" if g_antes else ""),
+	            "It is a different list: it has none of the channels of the previous one%s." % (" (" + ", ".join(g_antes) + ")" if g_antes else "")))
+	else:
+	    print("CAMBIOS" if n_desp[:len(n_antes)] == n_antes else "NUMEROS")
+	    if nuevos:
+	        print(T("Nuevos (%d): %s", "New (%d): %s") % (len(nuevos), nombres(nuevos)))
+	    if quitados:
+	        print(T("Quitados (%d): %s", "Removed (%d): %s") % (len(quitados), nombres(quitados)))
+	    if n_desp[:len(n_antes)] != n_antes:
+	        print(T("Los números de canal han cambiado: míralos con /lista.", "The channel numbers have changed: see them with /list."))
+	if g_antes and g_desp and g_antes != g_desp and n_antes != n_desp:
+	    print(T("Ojo: antes era la lista «%s» y ahora es «%s».", "Note: it was the list «%s» before and now it is «%s».")
+	          % (", ".join(g_antes), ", ".join(g_desp)))
+	PYEOF
 }
 
 # Cambia UNA clave de $CONF (cambiar_clave_conf CLAVE valor) y deja el resto
@@ -326,7 +473,7 @@ preguntar() {
 # la persona en la terminal.
 configuracion_inicial() {
 	local api nombre_bot respuesta datos ultimo intentos chat nombre tipo
-	local codigo detectado n_canales tok url url_local defecto
+	local codigo detectado n_canales tok url url_local defecto grupos_lista
 
 	echo
 	echo "=============================================="
@@ -356,20 +503,14 @@ configuracion_inicial() {
 		"Press Enter to accept the value in brackets. Ctrl+C cancels."
 
 	# Otro botikor en marcha se "comeria" los mensajes de Telegram.
-	# "sh .../botikor.sh": el bot en marcha, no un editor con el fichero abierto.
-	for p in $(pgrep -f 'sh ([^ ]*/)?botikor\.sh( |$)' 2>/dev/null); do
-		# El propio $( ) de esta linea es un hijo con la misma linea de orden:
-		# cuando se revisa la lista ya ha terminado, y por eso se descartan los
-		# PID que no siguen vivos.
-		if [ "$p" != "$$" ] && kill -0 "$p" 2>/dev/null; then
-			echo
-			decir "Hay otro BOTikor en marcha (PID $p). Paralo antes de configurar" \
-				"Another BOTikor is running (PID $p). Stop it before setting up"
-			decir "(por ejemplo: /etc/init.d/botikor stop) y vuelve a lanzar este comando." \
-				"(for example: /etc/init.d/botikor stop) and run this command again."
-			return 1
-		fi
-	done
+	if otro_botikor; then
+		echo
+		decir "Hay otro BOTikor en marcha (PID $OTRO_PID). Paralo antes de configurar" \
+			"Another BOTikor is running (PID $OTRO_PID). Stop it before setting up"
+		decir "(por ejemplo: /etc/init.d/botikor stop) y vuelve a lanzar este comando." \
+			"(for example: /etc/init.d/botikor stop) and run this command again."
+		return 1
+	fi
 
 	# 1. Token
 	echo
@@ -562,12 +703,13 @@ for u in d.get("result", []):
 			continue
 		fi
 		if descargar_lista "$url_local" "$GHOSTLIST"; then
-			decir "    Correcto: lista descargada, $LISTA_CANALES canales." \
-				"    OK: list downloaded, $LISTA_CANALES channels."
+			IFS=$'\t' read -r _ grupos_lista <<< "$(listas_py info "$GHOSTLIST")"
+			decir "    Correcto: lista descargada, $LISTA_CANALES canales${grupos_lista:+ (grupo $(printf '%s' "$grupos_lista" | sin_tildes))}." \
+				"    OK: list downloaded, $LISTA_CANALES channels${grupos_lista:+ (group $grupos_lista)}."
 			GHOSTLIST_URL="$url_local"
 			break
 		fi
-		decir "    No funciona: $LISTA_ERROR." "    It does not work: $LISTA_ERROR."
+		decir "    No funciona: $(printf '%s' "$LISTA_ERROR" | sin_tildes)." "    It does not work: $LISTA_ERROR."
 		case "$url" in
 			https:*) decir "    Prueba con la direccion que empieza por http:// (sin s)." \
 				"    Try the address that starts with http:// (without the s)." ;;
@@ -810,7 +952,7 @@ instalar_arranque() {
 # Arranca el bot ya instalado, en segundo plano, y explica como manejarlo.
 iniciar_instalado() {
 	echo
-	"$INIT_BOTIKOR" start
+	BOTIKOR_PADRE=$$ "$INIT_BOTIKOR" start
 	sleep 2
 	"$INIT_BOTIKOR" status
 	echo
@@ -830,6 +972,26 @@ iniciar_instalado() {
 		echo "    Log:                           $(pwd)/$log"
 	fi
 	echo
+}
+
+# otro_botikor: si hay otro bot en marcha deja su PID en OTRO_PID. Cuenta
+# "sh .../botikor.sh" sin opciones (el bot en marcha; no un editor con el
+# fichero abierto, ni un --configurar). Se descartan este proceso ($$ y, si se
+# llama desde un subshell, $BASHPID) y el que lanza el servicio al acabar la
+# instalacion (BOTIKOR_PADRE, ver iniciar_instalado), que aun no ha terminado.
+# El $( ) del for es un hijo con la misma linea de orden, pero cuando se revisa
+# la lista ya ha terminado: por eso solo cuentan los PID que siguen vivos.
+otro_botikor() {
+	local p
+	OTRO_PID=""
+	for p in $(pgrep -f 'sh ([^ ]*/)?botikor\.sh$' 2>/dev/null); do
+		case "$p" in "$$"|"$BASHPID"|"${BOTIKOR_PADRE:-x}") continue ;; esac
+		if kill -0 "$p" 2>/dev/null; then
+			OTRO_PID=$p
+			return 0
+		fi
+	done
+	return 1
 }
 
 leer_conf
@@ -935,6 +1097,22 @@ recortar_log() {
 			"WARNING: trimming the log has failed, it is left as it was")
 	fi
 }
+
+# DOS BOTS A LA VEZ: con el mismo token se repartirian los mensajes (y Telegram
+# contesta 409 a uno de los dos). Si ya hay otro en marcha, este no arranca. Va
+# antes de recortar el log, que es del otro. Los relanzamientos con exec
+# (reiniciar_bot, actualizar, idioma) conservan el PID y no cuentan.
+if otro_botikor; then
+	decir "Ya hay un BOTikor en marcha (PID $OTRO_PID): no arranco otro, porque los dos leerian los mensajes del mismo bot." \
+		"A BOTikor is already running (PID $OTRO_PID): I am not starting another one, because both would read the messages of the same bot."
+	if [ -t 0 ]; then
+		decir "Para verlo en primer plano, paralo antes: /etc/init.d/botikor stop" \
+			"To run it in the foreground, stop it first: /etc/init.d/botikor stop"
+	fi
+	printf '[%s] %s\n' "$(date '+%d/%m %H:%M:%S')" "$(t "Arranque cancelado: ya hay un BOTikor en marcha (PID $OTRO_PID)" \
+		"Start cancelled: a BOTikor is already running (PID $OTRO_PID)")" >> "$log"
+	exit 1
+fi
 
 recortar_log
 
@@ -1193,6 +1371,7 @@ telegram() {
 	else
 		registrar "ATENCION: Telegram NO ha aceptado el mensaje -> $resumen_tg | respuesta: $(resumir "$respuesta_tg")" \
 			"WARNING: Telegram has NOT accepted the message -> $resumen_tg | answer: $(resumir "$respuesta_tg")"
+		return 1
 	fi
 }
 
@@ -1224,6 +1403,7 @@ telegram_html() {
 	else
 		registrar "ATENCION: Telegram NO ha aceptado el mensaje HTML -> $resumen_tg | respuesta: $(resumir "$respuesta_tg")" \
 			"WARNING: Telegram has NOT accepted the HTML message -> $resumen_tg | answer: $(resumir "$respuesta_tg")"
+		return 1
 	fi
 }
 
@@ -1256,6 +1436,9 @@ telegram_documento() {
 	else
 		registrar "ATENCION: Telegram NO ha aceptado el documento $ruta -> $(resumir "$respuesta_tg")" \
 			"WARNING: Telegram has NOT accepted the document $ruta -> $(resumir "$respuesta_tg")"
+		telegram "No he podido enviarte $nombre: Telegram no lo ha aceptado ($(resumir "$respuesta_tg" | cut -c1-100))." \
+			"I could not send you $nombre: Telegram has not accepted it ($(resumir "$respuesta_tg" | cut -c1-100))."
+		return 1
 	fi
 }
 
@@ -1278,6 +1461,15 @@ powerstate() {
 	respuesta_ws=$(curl -s -S -f --max-time 5 "${WEBIF_AUTH[@]}" "$WEBIF/api/powerstate?newstate=$estado" 2>&1)
 	rc_ws=$?
 
+	# OpenWebIF contesta {"result": true, ...}; sin eso la orden no ha valido.
+	# (El apagado y el reinicio pueden cortar la respuesta: ahi rc 52/56 vale.)
+	if [ "$rc_ws" -eq 0 ] && ! printf '%s' "$respuesta_ws" | grep -Eq '"result": *true'; then
+		rc_ws=99
+	fi
+	case "$estado:$rc_ws" in
+		1:52|1:56|2:52|2:56) rc_ws=0 ;;
+	esac
+
 	if [ "$rc_ws" -eq 0 ]; then
 		registrar "OpenWebIF powerstate=$estado OK -> $(resumir "$respuesta_ws")"
 	else
@@ -1286,6 +1478,78 @@ powerstate() {
 	fi
 
 	return $rc_ws
+}
+
+# Aviso por Telegram de una orden de powerstate que ha fallado ($1 y $2: lo que
+# se intentaba, en espanol y en ingles). Usa rc_ws y respuesta_ws de powerstate.
+aviso_powerstate_fallido() {
+	local motivo
+	case "$rc_ws" in
+		7|28) motivo=$(t "OpenWebIF no responde en $WEBIF" "OpenWebIF does not answer at $WEBIF") ;;
+		22)
+			case "$respuesta_ws" in
+				*401*) motivo=$(t "OpenWebIF pide usuario y contraseña (revisa WEBIF_USUARIO y WEBIF_CLAVE con --configurar)" \
+					"OpenWebIF asks for a user name and password (check WEBIF_USUARIO and WEBIF_CLAVE with --setup)") ;;
+				*) motivo=$(t "OpenWebIF ha contestado con un error ($(resumir "$respuesta_ws"))" "OpenWebIF has answered with an error ($(resumir "$respuesta_ws"))") ;;
+			esac ;;
+		99) motivo=$(t "OpenWebIF no ha aceptado la orden ($(resumir "$respuesta_ws"))" "OpenWebIF has not accepted the order ($(resumir "$respuesta_ws"))") ;;
+		*) motivo=$(t "error de curl $rc_ws" "curl error $rc_ws") ;;
+	esac
+	telegram "No he podido $1: $motivo." "I could not $2: $motivo."
+}
+
+# canal_actual: pregunta a OpenWebIF en que canal esta el deco. Deja el nombre
+# del canal en CANAL_ACTUAL (currservice_station; currservice_name es el
+# programa) y EN_STANDBY (1 o 0). Devuelve 1 si OpenWebIF no contesta.
+canal_actual() {
+	local datos
+	CANAL_ACTUAL=""
+	EN_STANDBY=0
+	datos=$(curl -s --max-time 5 "${WEBIF_AUTH[@]}" "$WEBIF/api/statusinfo" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+if not isinstance(d, dict):
+    sys.exit(1)
+print("%d\t%s" % (str(d.get("inStandby", "")).lower() == "true", (d.get("currservice_station") or "").replace("\t", " ")))
+' 2>/dev/null) || return 1
+	IFS=$'\t' read -r EN_STANDBY CANAL_ACTUAL <<< "$datos"
+	return 0
+}
+
+# streams_en_curso: canales que OpenWebIF esta emitiendo por streaming
+# (Streaming_list, entradas "IP: Canal - Programa"), separados por comas, o nada.
+streams_en_curso() {
+	curl -s --max-time 5 "${WEBIF_AUTH[@]}" "$WEBIF/api/statusinfo" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    sl = json.load(sys.stdin).get("Streaming_list") or ""
+except Exception:
+    sys.exit(0)
+if isinstance(sl, list):
+    sl = "\n".join(str(x) for x in sl)
+canales = []
+for l in str(sl).splitlines():
+    l = l.strip()
+    if ": " in l:
+        l = l.split(": ", 1)[1]
+    c = l.split(" - ", 1)[0].strip()
+    if c and c not in canales:
+        canales.append(c)
+print(", ".join(canales))
+' 2>/dev/null
+}
+
+# mismo_canal A B: los dos nombres son el mismo canal (sin contar mayusculas,
+# espacios ni signos: "M+ Vamos HD" = "m+vamos hd").
+mismo_canal() {
+	local a b
+	[ -n "$1" ] && [ -n "$2" ] || return 1
+	a=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]+')
+	b=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]+')
+	[ -n "$a" ] && [ "$a" = "$b" ]
 }
 
 # ============================================================
@@ -1821,8 +2085,16 @@ texto_lan() {
 #   publica  "IP:INT" -> "IP-publica:EXT", para fuera de casa. Necesita la IP
 #            publica y el puerto abierto en el router.
 #   local    "IP:INT" -> "IP-local:INT", para la red de casa (ver IP LOCAL).
+# numero_canal N: N sin ceros a la izquierda, o 0 si no es un numero de canal
+# posible (0, o mas de 6 cifras). Hace falta porque el sed de busybox con la
+# direccion 0 ("0q;d") devuelve la primera linea: "zap 0" iba al canal 1.
+numero_canal() {
+	local n="${1#"${1%%[!0]*}"}"
+	if [ -z "$n" ] || [ ${#n} -gt 6 ]; then echo 0; else echo "$n"; fi
+}
+
 enviar_canal() {
-	local modo="$1" num="$2" cmd cmd_en nombre urlbase urltrans host puerto prefijo prefijo_en
+	local modo="$1" num="$2" cmd cmd_en nombre urlbase urltrans host puerto prefijo prefijo_en url_final
 	if [ "$modo" = "local" ]; then
 		cmd="canal_local"; cmd_en="channel_local"
 		prefijo="URL local"; prefijo_en="Local URL"
@@ -1840,10 +2112,12 @@ enviar_canal() {
 			return 1
 			;;
 	esac
+	num=$(numero_canal "$num")
 
 	nombre=$(sed "${num}q;d" canalnombres 2>/dev/null)
 	urlbase=$(sed "${num}q;d" canalurls 2>/dev/null)
 	urltrans=$(sed "${num}q;d" canalurlstrans 2>/dev/null)
+	[ "$num" = 0 ] && urlbase=""
 
 	if [ -z "$urlbase" ]; then
 		registrar "Comando '$cmd $num': no existe ese numero" "Command '$cmd_en $num': that number does not exist"
@@ -1879,12 +2153,23 @@ enviar_canal() {
 		puerto="$GHOST_PORT_EXT"
 	fi
 
+	url_final=$(printf '%s' "$urlbase" | sed -E "s#://[0-9.]+:$GHOST_PORT_INT/#://$host:$puerto/#")
+	# Si la URL de la lista no lleva una IP numerica con el puerto de ghostreamy
+	# no se puede cambiar, y mandarla tal cual (con 127.0.0.1) no serviria.
+	if [ "$url_final" = "$urlbase" ] && [ "$host:$puerto" != "$(printf '%s' "$urlbase" | sed -nE 's#^https?://([^/]+)/.*#\1#p')" ]; then
+		registrar "ATENCION: '$cmd $num': la URL de la lista no lleva IP:$GHOST_PORT_INT ($(printf '%s' "$urlbase" | ocultar_rutas)), no se puede montar la URL" \
+			"WARNING: '$cmd_en $num': the list URL does not contain IP:$GHOST_PORT_INT ($(printf '%s' "$urlbase" | ocultar_rutas)), the URL cannot be built"
+		telegram "No puedo montar la URL de $nombre: en la lista, las URLs no van con el puerto de ghostreamy que uso ($GHOST_PORT_INT), sino así: $(printf '%s' "$urlbase" | ocultar_rutas). Revisa GHOST_PORT_INT en $CONF (o ponlo en auto) y manda /actualizar_canales." \
+			"I cannot build the URL of $nombre: in the list, the URLs do not use the ghostreamy port I use ($GHOST_PORT_INT), but this: $(printf '%s' "$urlbase" | ocultar_rutas). Check GHOST_PORT_INT in $CONF (or set it to auto) and send /update_channels."
+		return 1
+	fi
+
 	telegram "$prefijo del canal $nombre:" "$prefijo_en of channel $nombre:"
-	telegram "$(printf '%s' "$urlbase" | sed -E "s#://[0-9.]+:$GHOST_PORT_INT#://$host:$puerto#")"
+	telegram "$url_final"
 
 	if [ -n "$urltrans" ]; then
 		telegram "$prefijo del canal $nombre transcodificado:" "$prefijo_en of channel $nombre, transcoded:"
-		telegram "$(printf '%s' "$urltrans" | sed -E "s#://[0-9.]+:$GHOST_PORT_INT#://$host:$puerto#")"
+		telegram "$(printf '%s' "$urltrans" | sed -E "s#://[0-9.]+:$GHOST_PORT_INT/#://$host:$puerto/#")"
 	fi
 }
 
@@ -2158,7 +2443,7 @@ resolver_canales() {
 # ============================================================
 
 cargar_canales() {
-	python3 - "$GHOSTLIST" > canales.tsv 2>/dev/null <<-'PYEOF'
+	python3 - "$GHOSTLIST" > canales.tsv.nuevo 2>/dev/null <<-'PYEOF'
 		import re, sys
 
 		path = sys.argv[1]
@@ -2180,7 +2465,8 @@ cargar_canales() {
 		        url = lineas[i + 1].strip() if i + 1 < len(lineas) else ""
 		        if nombre and url.startswith("http"):
 		            if nombre not in canales:
-		                canales[nombre] = {"normal": "", "trans": ""}
+		                g = re.search(r'group-title="([^"]*)"', linea)
+		                canales[nombre] = {"normal": "", "trans": "", "grupo": g.group(1) if g else ""}
 		                orden.append(nombre)
 		            if "t=transcoding" in url:
 		                canales[nombre]["trans"] = url
@@ -2190,22 +2476,98 @@ cargar_canales() {
 		    else:
 		        i += 1
 
+		# Un canal que solo trae la URL transcodificada usa esa como normal.
 		for nombre in orden:
 		    c = canales[nombre]
-		    print(f"{nombre}\t{c['normal']}\t{c['trans']}")
+		    if not c["normal"]:
+		        c["normal"], c["trans"] = c["trans"], ""
+		    print(f"{nombre}\t{c['normal']}\t{c['trans']}\t{c['grupo']}")
 		PYEOF
 
-	if [ -s canales.tsv ]; then
-		cut -f1 canales.tsv > canalnombres
-		cut -f2 canales.tsv > canalurls
-		cut -f3 canales.tsv > canalurlstrans
-		registrar "Canales cargados desde $GHOSTLIST: $(grep -c . canalnombres 2>/dev/null)" \
-			"Channels loaded from $GHOSTLIST: $(grep -c . canalnombres 2>/dev/null)"
+	# Se escribe todo en temporales y despues se mueve: si algo falla, quedan
+	# los ficheros de la carga anterior, enteros y coherentes entre si.
+	if [ -s canales.tsv.nuevo ] &&
+		cut -f1 canales.tsv.nuevo > canalnombres.nuevo &&
+		cut -f2 canales.tsv.nuevo > canalurls.nuevo &&
+		cut -f3 canales.tsv.nuevo > canalurlstrans.nuevo &&
+		mv canales.tsv.nuevo canales.tsv && mv canalnombres.nuevo canalnombres &&
+		mv canalurls.nuevo canalurls && mv canalurlstrans.nuevo canalurlstrans
+	then
+		IFS=$'\t' read -r _ LISTA_GRUPOS <<< "$(listas_py info canales.tsv)"
+		registrar "Canales cargados desde $GHOSTLIST: $(grep -c . canalnombres 2>/dev/null)${LISTA_GRUPOS:+ (grupo $LISTA_GRUPOS)}" \
+			"Channels loaded from $GHOSTLIST: $(grep -c . canalnombres 2>/dev/null)${LISTA_GRUPOS:+ (group $LISTA_GRUPOS)}"
 		return 0
 	else
+		rm -f canales.tsv.nuevo canalnombres.nuevo canalurls.nuevo canalurlstrans.nuevo
+		[ -s canales.tsv ] && IFS=$'\t' read -r _ LISTA_GRUPOS <<< "$(listas_py info canales.tsv)"
 		registrar "ATENCION: no se han podido leer canales de $GHOSTLIST (no existe, esta vacio o tiene un formato inesperado)" \
 			"WARNING: no channels could be read from $GHOSTLIST (it does not exist, is empty or has an unexpected format)"
 		return 1
+	fi
+}
+
+# refrescar_lista: lo comun de "actualizar_canales" y del refresco del arranque.
+# Con GHOSTLIST_URL descarga la lista; despues la vuelve a leer, ajusta el puerto
+# (GHOST_PORT_INT=auto) y compara con lo que habia (listas_py cambios). Deja:
+#   REFRESCO       ok, descarga (no se pudo bajar: LISTA_ERROR, LISTA_FALLO) o
+#                  lectura (no se pudo leer GHOSTLIST); en los dos fallos se
+#                  sigue con la lista que habia
+#   REFRESCO_MARCA IGUAL, ORDEN, NUEVA, CAMBIOS, NUMEROS o vacio (sin lista previa)
+#   REFRESCO_TEXTO las lineas de cambios para Telegram
+refrescar_lista() {
+	local puerto_antes cambios
+	REFRESCO=""
+	REFRESCO_MARCA=""
+	REFRESCO_TEXTO=""
+	rm -f canales.tsv.antes
+	[ -s canales.tsv ] && cp -p canales.tsv canales.tsv.antes
+	if [ -n "$GHOSTLIST_URL" ]; then
+		if descargar_lista "$GHOSTLIST_URL" "$GHOSTLIST"; then
+			registrar "Lista de canales descargada de ghostreamy: $LISTA_CANALES canales" \
+				"Channel list downloaded from ghostreamy: $LISTA_CANALES channels"
+		else
+			registrar "ATENCION: no se ha podido descargar la lista de ghostreamy: $LISTA_ERROR" \
+				"WARNING: the ghostreamy list could not be downloaded: $LISTA_ERROR"
+			REFRESCO="descarga"
+			rm -f canales.tsv.antes
+			return 1
+		fi
+	fi
+	if ! cargar_canales; then
+		REFRESCO="lectura"
+		rm -f canales.tsv.antes
+		return 1
+	fi
+	# Con GHOST_PORT_INT=auto, la lista nueva manda.
+	puerto_antes="$GHOST_PORT_INT"
+	fijar_puerto_ghost
+	[ "$GHOST_PORT_INT" != "$puerto_antes" ] && registrar "ATENCION: el puerto de ghostreamy cambia de $puerto_antes a $GHOST_PORT_INT" \
+		"WARNING: the ghostreamy port changes from $puerto_antes to $GHOST_PORT_INT"
+	if [ -f canales.tsv.antes ] && cambios=$(listas_py cambios canales.tsv.antes canales.tsv) && [ -n "$cambios" ]; then
+		REFRESCO_MARCA=$(printf '%s\n' "$cambios" | head -n 1)
+		REFRESCO_TEXTO=$(printf '%s\n' "$cambios" | sed 1d)
+		registrar "Cambios en la lista: $REFRESCO_MARCA | $(resumir "$REFRESCO_TEXTO")" \
+			"Changes in the list: $REFRESCO_MARCA | $(resumir "$REFRESCO_TEXTO")"
+	fi
+	rm -f canales.tsv.antes
+	REFRESCO="ok"
+	return 0
+}
+
+# Que hacer cuando el enlace de la lista ya no vale (LISTA_FALLO=enlace).
+consejo_enlace() {
+	t "Para arreglarlo, copia otra vez la «m3u URL» de la lista en ghostreamy → Listas y ponla con $SCRIPT_PATH --configurar (con el bot parado)." \
+		"To fix it, copy the «m3u URL» of the list again in ghostreamy → Lists and set it with $SCRIPT_PATH --setup (with the bot stopped)."
+}
+
+# Texto corto de la lista cargada para Telegram: "46 canales, lista «Vk»".
+texto_lista_cargada() {
+	local n
+	n=$(grep -c . canalnombres 2>/dev/null)
+	if [ "${n:-0}" -eq 0 ]; then
+		t "ningún canal" "no channels"
+	else
+		t "$n canales${LISTA_GRUPOS:+, lista «$LISTA_GRUPOS»}" "$n channels${LISTA_GRUPOS:+, list «$LISTA_GRUPOS»}"
 	fi
 }
 
@@ -2363,6 +2725,79 @@ version_de() {
 	grep -m1 '^VERSION=' "$1" 2>/dev/null | sed -E 's/^VERSION="?([0-9]+\.[0-9]+\.[0-9]+)"?.*/\1/' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$'
 }
 
+# ============================================================
+
+# VERSION PUBLICADA (aviso de version nueva al arrancar y en "estado")
+#
+# comprobar_version pregunta a GitHub cual es la ultima release de
+# REPO_GITHUB: github.com/<repo>/releases/latest redirige (302) a
+# .../releases/tag/vX.Y.Z. Asi no se gasta el limite de 60 consultas por hora
+# de la API ni hace falta leer JSON. Solo consulta; no descarga ni instala
+# nada (eso lo hace "actualizar_botikor"). Deja:
+#   VERSION_PUB    la ultima publicada (X.Y.Z, sin v) o nada
+#   VERSION_EST    nueva | al_dia | local_nueva | red | error
+#   VERSION_ERROR  el motivo, si no se ha podido saber
+# texto_version da el aviso de version nueva para Telegram.
+
+# ============================================================
+
+comprobar_version() {
+	local salida rc codigo destino
+	VERSION_PUB=""; VERSION_ERROR=""
+	salida=$(curl -s --proto '=https' --max-time 15 -o /dev/null -w '%{http_code} %{redirect_url}' \
+		"https://github.com/$REPO_GITHUB/releases/latest" 2>/dev/null)
+	rc=$?
+	codigo=${salida%% *}
+	destino=${salida#* }
+	if [ "$rc" -ne 0 ] || [ "$codigo" = "000" ]; then
+		VERSION_EST="red"
+		VERSION_ERROR=$(t "no hay conexión con GitHub" "there is no connection with GitHub")
+	elif [ "$codigo" != "301" ] && [ "$codigo" != "302" ]; then
+		VERSION_EST="error"
+		VERSION_ERROR=$(t "GitHub ha contestado HTTP $codigo" "GitHub has answered HTTP $codigo")
+	else
+		VERSION_PUB=$(printf '%s\n' "$destino" | sed -nE 's#^.*/releases/tag/v?([0-9]+\.[0-9]+\.[0-9]+)$#\1#p')
+		if [ -z "$VERSION_PUB" ]; then
+			VERSION_EST="error"
+			VERSION_ERROR=$(t "GitHub no dice cuál es la última versión" "GitHub does not say which is the latest version")
+		else
+			VERSION_EST=$(python3 -c '
+import sys
+p = lambda v: tuple(int(x) for x in v.split("."))
+a, b = p(sys.argv[1]), p(sys.argv[2])
+print("nueva" if b > a else ("al_dia" if b == a else "local_nueva"))' "$VERSION" "$VERSION_PUB" 2>/dev/null)
+			if [ -z "$VERSION_EST" ]; then
+				VERSION_EST="error"
+				VERSION_ERROR=$(t "no he podido comparar las versiones (python3 ha fallado)" "I could not compare the versions (python3 has failed)")
+			fi
+		fi
+	fi
+	registrar "Version publicada en GitHub: ${VERSION_PUB:+v$VERSION_PUB }($VERSION_EST${VERSION_ERROR:+: $(printf "%s" "$VERSION_ERROR" | sin_tildes)}) | instalada v$VERSION" \
+		"Version published on GitHub: ${VERSION_PUB:+v$VERSION_PUB }($VERSION_EST${VERSION_ERROR:+: $VERSION_ERROR}) | installed v$VERSION"
+	[ -n "$VERSION_PUB" ]
+}
+
+# avisar_version_nueva [siempre]: si la ultima comprobacion ha encontrado una
+# version nueva, la dice por Telegram. Sin "siempre", solo si no se ha avisado
+# ya de esa misma (VERSION_AVISADA): asi el aviso diario no se repite.
+avisar_version_nueva() {
+	[ "$VERSION_EST" = "nueva" ] || return 0
+	[ "$1" = "siempre" ] || [ "$VERSION_PUB" != "$VERSION_AVISADA" ] || return 0
+	telegram "$(texto_version)" && VERSION_AVISADA=$VERSION_PUB
+}
+
+# hoy_y_hora: HOY (AAAAMMDD) y HORA (HHMM) sin lanzar ningun proceso, porque
+# el bucle lo mira en cada ciclo.
+hoy_y_hora() {
+	printf -v HOY '%(%Y%m%d)T' -1
+	printf -v HORA '%(%H%M)T' -1
+}
+
+texto_version() {
+	t "Hay una versión nueva: v$VERSION_PUB (tienes v$VERSION). Novedades: https://github.com/$REPO_GITHUB/releases/tag/v$VERSION_PUB${NL}Para instalarla, manda /actualizar_botikor." \
+		"There is a new version: v$VERSION_PUB (you have v$VERSION). What's new: https://github.com/$REPO_GITHUB/releases/tag/v$VERSION_PUB${NL}To install it, send /update_botikor."
+}
+
 actualizar_botikor() {
 
 	tmp="./botikor_nuevo.sh"
@@ -2391,6 +2826,15 @@ actualizar_botikor() {
 	)
 
 	registrar "Version local v$VERSION, version remota v$version_remota" "Local version v$VERSION, remote version v$version_remota"
+
+	if [ "$es_mas_nueva" != "1" ] && [ "$es_mas_nueva" != "0" ]; then
+		registrar "ATENCION: no se han podido comparar las versiones (python3 ha fallado)" \
+			"WARNING: the versions could not be compared (python3 has failed)"
+		telegram "No he podido comparar mi versión (v$VERSION) con la publicada (v$version_remota), así que no actualizo nada." \
+			"I could not compare my version (v$VERSION) with the published one (v$version_remota), so I am not updating anything."
+		rm -f "$tmp"
+		return 1
+	fi
 
 	if [ "$es_mas_nueva" != "1" ]; then
 		registrar "No se actualiza: la version remota no es mas nueva" "Not updating: the remote version is not newer"
@@ -2746,6 +3190,7 @@ enviar_ayuda() {
 
 enviar_estado() {
 	local ahora txt json estado_webif codigo_ghost n_can origen fecha_lista n_grab libre f
+	local n_prueba grupos_prueba marca_prueba
 
 	ahora=$(segundos_encendido)
 	duracion_txt $(( ${ahora:-0} - ${INICIO_UPTIME:-0} ))
@@ -2766,7 +3211,13 @@ except Exception:
 if str(d.get("inStandby", "")).lower() == "true":
     print("answers (box in standby)" if en else "responde (deco en standby)")
 else:
-    c = d.get("currservice_name") or ""
+    # currservice_station es el canal; currservice_name, el programa.
+    c = d.get("currservice_station") or ""
+    p = d.get("currservice_name") or ""
+    if c and p and p != c:
+        c = "%s: %s" % (c, p)
+    else:
+        c = c or p
     if c:
         print(("answers (watching %s)" if en else "responde (viendo %s)") % c)
     else:
@@ -2797,8 +3248,34 @@ $(estado_oscam)"
 	fi
 	fecha_lista=$(date -r "$GHOSTLIST" "+$(t '%d/%m %H:%M' '%b %d %H:%M')" 2>/dev/null)
 	txt="$txt
-$(t "Canales: ${n_can:-0} (lista $origen${fecha_lista:+, del $fecha_lista})" \
-	"Channels: ${n_can:-0} (list $origen${fecha_lista:+, from $fecha_lista})")
+$(t "Canales: ${n_can:-0} (${LISTA_GRUPOS:+«$LISTA_GRUPOS», }lista $origen${fecha_lista:+, del $fecha_lista})" \
+	"Channels: ${n_can:-0} (${LISTA_GRUPOS:+«$LISTA_GRUPOS», }list $origen${fecha_lista:+, from $fecha_lista})")"
+
+	# El enlace de la lista: se prueba sin tocar la cargada, y se dice si
+	# ghostreamy tiene ahora otra cosa (cambios que aun no se han cargado).
+	if [ -n "$GHOSTLIST_URL" ]; then
+		if bajar_lista "$GHOSTLIST_URL" lista.prueba; then
+			IFS=$'\t' read -r n_prueba grupos_prueba <<< "$(listas_py info lista.prueba)"
+			marca_prueba=$(listas_py cambios canales.tsv lista.prueba | head -n 1)
+			if [ "$marca_prueba" = "IGUAL" ]; then
+				txt="$txt
+$(t "Enlace de la lista: funciona (${grupos_prueba:+«$grupos_prueba», }$n_prueba canales, igual que la cargada)" \
+	"List link: works (${grupos_prueba:+«$grupos_prueba», }$n_prueba channels, same as the loaded one)")"
+			else
+				txt="$txt
+$(t "Enlace de la lista: funciona (${grupos_prueba:+«$grupos_prueba», }$n_prueba canales), pero en ghostreamy ha cambiado: manda /actualizar_canales para cargarla" \
+	"List link: works (${grupos_prueba:+«$grupos_prueba», }$n_prueba channels), but it has changed in ghostreamy: send /update_channels to load it")"
+			fi
+		else
+			txt="$txt
+$(t "Enlace de la lista: NO funciona: $LISTA_ERROR" "List link: does NOT work: $LISTA_ERROR")"
+			[ "$LISTA_FALLO" = "enlace" ] && txt="$txt
+$(consejo_enlace)"
+		fi
+		rm -f lista.prueba
+	fi
+
+	txt="$txt
 $(t "Streams en curso: ${N_ESTADO:-0}" "Streams in progress: ${N_ESTADO:-0}")"
 
 	# IP publica (la de "canal X").
@@ -2938,6 +3415,26 @@ obtener_ip_publica
 detectar_lan
 elegir_lan
 
+# VERSION NUEVA: al arrancar, si hay una se dice en el aviso de arranque. Si no
+# hay conexion con GitHub (el deco suele tener la red antes que internet), se
+# reintenta cada VERSION_ESPERA segundos, hasta VERSION_INTENTOS veces, y solo
+# se avisa si aparece una nueva. Ademas se mira una vez al dia, a partir de las
+# VERSION_HORA (HHMM; si falla, cada hora), y se avisa una sola vez de cada
+# version (VERSION_AVISADA). Ver el final del bucle principal.
+VERSION_INTENTOS=6
+VERSION_ESPERA=300
+VERSION_HORA=1200
+VERSION_AVISADA=""
+version_intento=1
+version_cuando=-1
+version_dia=""
+version_diaria_cuando=0
+if comprobar_version; then
+	hoy_y_hora
+	[ "$HORA" -ge "$VERSION_HORA" ] && version_dia=$HOY
+fi
+[ "$VERSION_EST" = "red" ] && version_cuando=$((SECONDS + VERSION_ESPERA))
+
 if [ "$hora_ok" = 1 ]; then
 	aviso_inicio=$(t "BOTikor v$VERSION iniciado. $fechainicio" "BOTikor v$VERSION started. $fechainicio")
 else
@@ -2952,7 +3449,41 @@ if [ "$(printf '%s\n' "$LAN_LISTA" | grep -c .)" -gt 1 ]; then
 Interfaces:
 $(texto_lan)"
 fi
+aviso_inicio="$aviso_inicio
+$(t "Canales: $(texto_lista_cargada)" "Channels: $(texto_lista_cargada)")"
+if [ "$VERSION_EST" = "nueva" ]; then
+	aviso_inicio="$aviso_inicio$NL$NL$(texto_version)"
+	VERSION_AVISADA=$VERSION_PUB
+fi
+# Lo que no funciona se dice ya en el aviso de arranque, no solo en el log.
+if [ ! -s canalnombres ]; then
+	if [ -n "$GHOSTLIST_URL" ]; then
+		aviso_inicio="$aviso_inicio
+$(t "ATENCIÓN: no hay lista de canales${LISTA_ERROR:+ ($LISTA_ERROR)}. Vuelvo a intentar descargarla dentro de un minuto." \
+	"WARNING: there is no channel list${LISTA_ERROR:+ ($LISTA_ERROR)}. I will try to download it again in a minute.")"
+	else
+		aviso_inicio="$aviso_inicio
+$(t "ATENCIÓN: no hay lista de canales: copia la lista en $GHOSTLIST y manda /actualizar_canales." \
+	"WARNING: there is no channel list: copy the list to $GHOSTLIST and send /update_channels.")"
+	fi
+fi
+if [ ! -d "$GRABACIONES" ]; then
+	aviso_inicio="$aviso_inicio
+$(t "ATENCIÓN: la carpeta de grabaciones $GRABACIONES no existe (¿disco sin montar?): no avisaré de grabaciones hasta que aparezca." \
+	"WARNING: the recordings folder $GRABACIONES does not exist (disk not mounted?): there will be no recording alerts until it appears.")"
+fi
 telegram "$aviso_inicio"
+
+# REFRESCO DE LA LISTA AL ARRANCAR: con GHOSTLIST_URL, pasado un minuto (al
+# encender el deco ghostreamy arranca despues que el bot) se vuelve a descargar
+# la lista, para que lo cambiado en ghostreamy llegue sin tener que pedirlo. Si
+# ghostreamy aun no responde se reintenta cada minuto, hasta REFRESCO_INTENTOS
+# veces. Solo se avisa por Telegram si la lista ha cambiado o si no se ha podido
+# bajar (ver el final del bucle principal).
+REFRESCO_INTENTOS=5
+refresco_intento=0
+refresco_cuando=-1
+[ -n "$GHOSTLIST_URL" ] && refresco_cuando=$((SECONDS + 60))
 
 # Varias IP locales igual de buenas y ninguna elegida en botikor.conf: se
 # pregunta cual usar. El bot no se para a esperar: sigue con la provisional y
@@ -2968,55 +3499,136 @@ $(texto_lan enlaces)
 Meanwhile I am using $LAN_IFACE. Tap the one you prefer: I save it in $CONF and won't ask again (you can change it at any time with /lan)."
 fi
 
-registrar "Entrando en el bucle principal (sondeo a Telegram cada 5s)" "Entering the main loop (polling Telegram every 5s)"
+registrar "Entrando en el bucle principal (sondeo largo a Telegram, espera de 5s)" "Entering the main loop (long polling to Telegram, 5s wait)"
 
 # ==========================================================================
 # BUCLE PRINCIPAL (un ciclo cada ~5 s)
 # ==========================================================================
 # Cada vuelta hace, en este orden:
-#   1. SONDEO DE TELEGRAM: getUpdates?offset=$OFFSET (sin long-polling: contesta
-#      al instante). Por cada mensaje nuevo: guarda el offset, comprueba que
-#      viene del chat autorizado ($ID) y lo despacha en "case $comando in".
+#   1. SONDEO DE TELEGRAM: getUpdates?offset=$OFFSET&timeout=$ESPERA_TG. Es un
+#      sondeo largo: Telegram contesta en cuanto llega un mensaje, o a los
+#      ESPERA_TG segundos si no llega ninguno. Esa espera es la pausa del
+#      ciclo (no hay sleep), asi que un comando se contesta al momento. Por
+#      cada mensaje nuevo: guarda el offset, comprueba que viene del chat
+#      autorizado ($ID) y lo despacha en "case $comando in".
 #   2. DETECCION DE NUEVAS GRABACIONES (mas abajo).
 #   3. DETECCION DE STREAMING: altas y bajas, leyendo /proc/net/tcp (mas abajo).
-#   4. Latido en el log cada ~30 minutos y sleep 5.
+#   4. Refresco de la lista tras el arranque y latido en el log cada ~30 min.
 # Los comandos se ejecutan de forma SINCRONA dentro del bucle: mientras uno
 # tarda no se vigila nada mas. No hay procesos en segundo plano, a proposito.
 # ==========================================================================
+ESPERA_TG=5
+conflicto_tg=0
+token_malo=0
+caida_desde=0
+caida_hora=""
 while [ "$errore" -eq 0 ]
 do
 
-# UPDATES es el JSON crudo de Telegram. Cada mensaje se trocea con python3 por
-# indice (tres llamadas por mensaje: chat id, texto y update_id). Es lento
-# (decimas de segundo), pero solo ocurre cuando alguien escribe.
-UPDATES=$(curl -s --max-time 20 "https://api.telegram.org/bot$TOKEN/getUpdates?offset=$OFFSET")
+inicio_ciclo=$SECONDS
+UPDATES=$(curl -s --max-time 20 "https://api.telegram.org/bot$TOKEN/getUpdates?offset=$OFFSET&timeout=$ESPERA_TG")
 rc_updates=$?
 
-# Caso normal (nada nuevo): Telegram devuelve {"ok":true,"result":[]} y no hace
-# falta lanzar python3 para contar. Solo se lanza si hay algo que decodificar.
+# MENSAJES: una linea por mensaje nuevo, "offset<TAB>chat<TAB>texto" (offset =
+# update_id + 1; el texto en una sola linea, o "null" si no es texto). Una sola
+# llamada a python3, y solo si ha llegado algo (lo normal es {"ok":true,"result":[]}).
 case "$UPDATES" in
-	*'"result":[]'*) NUM_UPDATES=0 ;;
-	*) NUM_UPDATES=$(printf '%s' "$UPDATES" | python3 -c 'import sys,json; print(len(json.load(sys.stdin).get("result",[])))' 2>/dev/null) ;;
+	*'"result":[]'*) MENSAJES=""; NUM_UPDATES=0 ;;
+	*)
+		if MENSAJES=$(printf '%s' "$UPDATES" | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+if not d.get("ok"):
+    sys.exit(1)
+for u in d.get("result", []):
+    m = u.get("message") or {}
+    texto = m.get("text")
+    texto = "null" if texto is None else " ".join(str(texto).split()) or "null"
+    print("%d\t%s\t%s" % (u.get("update_id", 0) + 1, m.get("chat", {}).get("id", ""), texto))
+' 2>/dev/null); then
+			NUM_UPDATES=$(printf '%s' "$MENSAJES" | grep -c .)
+		else
+			NUM_UPDATES=""
+		fi
+		;;
 esac
 
 # Vigilancia de la conexion con Telegram. Se registra el primer fallo y
 # despues uno de cada 60 ciclos (~5 min), para no llenar el log si el
-# deco se queda sin internet una noche entera.
-if [ -z "$UPDATES" ] || [ -z "$NUM_UPDATES" ] || printf '%s' "$UPDATES" | grep -q '"ok":false'; then
+# deco se queda sin internet una noche entera. Si la caida dura 5 minutos o
+# mas, al volver se avisa por Telegram de cuanto ha durado.
+# Telegram contesta {"ok":false,"error_code":N,...}. 409: otro programa esta
+# leyendo los mensajes de este bot (otro BOTikor con el mismo token, en este
+# deco o en otro). 401/404: el token ya no vale (revocado en @BotFather). No
+# son cortes de conexion: tienen su propio aviso.
+codigo_tg=""
+case "$UPDATES" in
+	*'"ok":false'*) codigo_tg=$(printf '%s' "$UPDATES" | sed -nE 's/.*"error_code": *([0-9]+).*/\1/p') ;;
+esac
+
+if [ "$codigo_tg" = "409" ]; then
+
+	conflicto_tg=$((conflicto_tg + 1))
+	if [ "$conflicto_tg" -eq 1 ]; then
+		registrar "ATENCION: Telegram contesta 409: otro programa esta leyendo los mensajes de este bot (¿otro BOTikor con el mismo token?)" \
+			"WARNING: Telegram answers 409: another program is reading the messages of this bot (another BOTikor with the same token?)"
+		telegram "Ojo: otro programa está leyendo los mensajes de este bot (Telegram contesta «409 Conflict»). Mientras siga así, puede que no te conteste o que conteste a medias. ¿Hay otro BOTikor en marcha con el mismo token, en este deco o en otro?" \
+			"Watch out: another program is reading the messages of this bot (Telegram answers «409 Conflict»). While it lasts, I may not answer you, or only partly. Is there another BOTikor running with the same token, on this box or another one?"
+	elif [ $((conflicto_tg % 720)) -eq 0 ]; then
+		registrar "Sigue el conflicto 409 con otro programa ($conflicto_tg ciclos)" "The 409 conflict with another program goes on ($conflicto_tg cycles)"
+	fi
+	[ $((SECONDS - inicio_ciclo)) -lt "$ESPERA_TG" ] && sleep "$ESPERA_TG"
+
+elif [ "$codigo_tg" = "401" ] || [ "$codigo_tg" = "404" ]; then
+
+	# Sin token valido tampoco se puede avisar por Telegram: solo el log.
+	token_malo=$((token_malo + 1))
+	if [ "$token_malo" -eq 1 ] || [ $((token_malo % 60)) -eq 0 ]; then
+		registrar "ATENCION: Telegram rechaza el TOKEN (HTTP $codigo_tg): ya no vale (¿revocado o cambiado en @BotFather?). Pon el nuevo con: /etc/init.d/botikor stop; $SCRIPT_PATH --configurar. Sigo intentandolo cada minuto" \
+			"WARNING: Telegram rejects the TOKEN (HTTP $codigo_tg): it is no longer valid (revoked or changed in @BotFather?). Set the new one with: /etc/init.d/botikor stop; $SCRIPT_PATH --setup. I keep trying every minute"
+	fi
+	sleep 60
+
+elif [ -z "$UPDATES" ] || [ -z "$NUM_UPDATES" ] || printf '%s' "$UPDATES" | grep -q '"ok":false'; then
 
 	fallos_red=$((fallos_red + 1))
+	if [ "$fallos_red" -eq 1 ]; then
+		caida_desde=$SECONDS
+		caida_hora=$(date '+%H:%M')
+	fi
 
 	if [ "$fallos_red" -eq 1 ] || [ $((fallos_red % 60)) -eq 0 ]; then
 		registrar "ATENCION: getUpdates sin respuesta valida (fallo consecutivo $fallos_red, curl rc=$rc_updates) -> $(resumir "$UPDATES")" \
 			"WARNING: getUpdates without a valid answer (consecutive failure $fallos_red, curl rc=$rc_updates) -> $(resumir "$UPDATES")"
 	fi
 
+	# Sin la espera de Telegram, el ciclo no puede dar vueltas sin pausa.
+	[ $((SECONDS - inicio_ciclo)) -lt "$ESPERA_TG" ] && sleep "$ESPERA_TG"
+
 elif [ "$fallos_red" -gt 0 ]; then
 
 	registrar "Conexion con Telegram recuperada tras $fallos_red ciclos fallidos" \
 		"Connection with Telegram recovered after $fallos_red failed cycles"
+	if [ $((SECONDS - caida_desde)) -ge 300 ]; then
+		duracion_txt $((SECONDS - caida_desde))
+		telegram "He estado $DUR_TXT sin conexión con Telegram (desde las $caida_hora). Ya vuelvo a estar conectado." \
+			"I have been without a connection to Telegram for $DUR_TXT (since $caida_hora). I am connected again."
+	fi
 	fallos_red=0
 
+fi
+
+if [ -z "$codigo_tg" ] && [ -n "$NUM_UPDATES" ]; then
+	if [ "$conflicto_tg" -gt 0 ]; then
+		registrar "Fin del conflicto 409 tras $conflicto_tg ciclos" "End of the 409 conflict after $conflicto_tg cycles"
+		telegram "Ya no hay ningún otro programa leyendo los mensajes de este bot: vuelvo a funcionar con normalidad." \
+			"There is no other program reading the messages of this bot any more: I am working normally again."
+		conflicto_tg=0
+	fi
+	if [ "$token_malo" -gt 0 ]; then
+		registrar "Telegram vuelve a aceptar el TOKEN tras $token_malo intentos" "Telegram accepts the TOKEN again after $token_malo attempts"
+		token_malo=0
+	fi
 fi
 
 NUM_UPDATES=${NUM_UPDATES:-0}
@@ -3025,14 +3637,14 @@ NUM_UPDATES=${NUM_UPDATES:-0}
 if [ "$NUM_UPDATES" -gt 0 ]
 then
 
-	for ((i = 0; i < NUM_UPDATES; i++))
+	# Por el descriptor 3: asi ningun comando que lea la entrada estandar se
+	# puede comer los mensajes que quedan. Se lee en m_offset y no en OFFSET:
+	# al llegar al final, read vacia sus variables, y OFFSET tiene que durar.
+	while IFS=$'\t' read -r -u 3 m_offset CHAT_ID MESSAGE
 	do
 
-		CHAT_ID=$(printf '%s' "$UPDATES" | python3 -c 'import sys,json; d=json.load(sys.stdin); r=d.get("result",[]); i=int(sys.argv[1]); print(r[i].get("message",{}).get("chat",{}).get("id","") if i<len(r) else "")' "$i" 2>/dev/null)
-
-		MESSAGE=$(printf '%s' "$UPDATES" | python3 -c 'import sys,json; d=json.load(sys.stdin); r=d.get("result",[]); i=int(sys.argv[1]); print(r[i].get("message",{}).get("text","null") if i<len(r) else "null")' "$i" 2>/dev/null)
-
-		OFFSET=$(printf '%s' "$UPDATES" | python3 -c 'import sys,json; d=json.load(sys.stdin); r=d.get("result",[]); i=int(sys.argv[1]); print(r[i].get("update_id",0)+1 if i<len(r) else 0)' "$i" 2>/dev/null)
+		[ -n "$m_offset" ] || continue
+		OFFSET="$m_offset"
 
 		# Se guarda YA, antes de ejecutar el comando: si el comando es
 		# "apagar" y corta la corriente, al reiniciar el script ya
@@ -3114,14 +3726,26 @@ then
 						# Se mide el texto ya escapado (&amp; cuenta mas que el "&"
 						# que vera la persona), asi que nunca se pasa.
 						trozo=""
+						trozos=0
+						trozos_mal=0
 						while IFS= read -r linea; do
 							if [ -n "$trozo" ] && [ $(( ${#trozo} + ${#linea} + 1 )) -gt 3800 ]; then
-								telegram_html "<pre>${trozo%$'\n'}</pre>"
+								trozos=$((trozos + 1))
+								telegram_html "<pre>${trozo%$'\n'}</pre>" || trozos_mal=$((trozos_mal + 1))
 								trozo=""
 							fi
 							trozo+="$linea"$'\n'
 						done <<< "$(escapar_html "$listac")"
-						[ -n "$trozo" ] && telegram_html "<pre>${trozo%$'\n'}</pre>"
+						if [ -n "$trozo" ]; then
+							trozos=$((trozos + 1))
+							telegram_html "<pre>${trozo%$'\n'}</pre>" || trozos_mal=$((trozos_mal + 1))
+						fi
+						# Si Telegram rechaza algun trozo, la lista llega a medias:
+						# que se sepa.
+						if [ "$trozos_mal" -gt 0 ]; then
+							telegram "Ojo: la lista no ha llegado entera (Telegram ha rechazado $trozos_mal de $trozos mensajes). Prueba otra vez con /lista; si sigue pasando, mira el log." \
+								"Note: the list has not arrived complete (Telegram has rejected $trozos_mal of $trozos messages). Try /list again; if it keeps happening, check the log."
+						fi
 					fi
 
 				;;
@@ -3143,34 +3767,28 @@ then
 
 					registrar "Comando 'actualizar_canales'" "Command 'update_channels'"
 
-					# Con GHOSTLIST_URL primero se descarga; si falla, se sigue con
-					# la lista que habia y no se recarga nada.
-					lista_ok=1
-					if [ -n "$GHOSTLIST_URL" ]; then
-						if descargar_lista "$GHOSTLIST_URL" "$GHOSTLIST"; then
-							registrar "Lista de canales descargada de ghostreamy: $LISTA_CANALES canales" \
-								"Channel list downloaded from ghostreamy: $LISTA_CANALES channels"
-						else
-							lista_ok=0
-							registrar "ATENCION: no se ha podido descargar la lista de ghostreamy: $LISTA_ERROR" \
-								"WARNING: the ghostreamy list could not be downloaded: $LISTA_ERROR"
-							telegram "No he podido descargar la lista de ghostreamy ($LISTA_ERROR). Sigo con la que tenía." \
-								"I could not download the ghostreamy list ($LISTA_ERROR). I keep the one I had."
+					# Ver refrescar_lista. Si falla, se sigue con la lista que habia.
+					# La respuesta dice siempre que lista es y que ha cambiado: si no
+					# ha cambiado nada, puede que se haya editado otra lista.
+					if refrescar_lista; then
+						respuesta=$(t "Lista de canales ${GHOSTLIST_URL:+descargada de ghostreamy y }recargada: $(texto_lista_cargada)." \
+							"Channel list ${GHOSTLIST_URL:+downloaded from ghostreamy and }reloaded: $(texto_lista_cargada).")
+						[ -n "$REFRESCO_TEXTO" ] && respuesta="$respuesta$NL$REFRESCO_TEXTO"
+						if [ "$REFRESCO_MARCA" = "IGUAL" ] && [ -n "$GHOSTLIST_URL" ]; then
+							respuesta="$respuesta$NL$NL$(t "Si esperabas cambios, mira que los hayas hecho en la lista ${LISTA_GRUPOS:+«$LISTA_GRUPOS» }de ghostreamy: es la que descargo yo. Si querías otra, copia su «m3u URL» en ghostreamy → Listas y ponla con $SCRIPT_PATH --configurar." \
+								"If you expected changes, check that you made them in the ghostreamy list${LISTA_GRUPOS:+ «$LISTA_GRUPOS»}: it is the one I download. If you wanted another one, copy its «m3u URL» in ghostreamy → Lists and set it with $SCRIPT_PATH --setup.")"
 						fi
-					fi
-
-					if [ "$lista_ok" = 0 ]; then
-						:
-					elif cargar_canales; then
-						# Con GHOST_PORT_INT=auto, la lista nueva manda.
-						puerto_antes="$GHOST_PORT_INT"
-						fijar_puerto_ghost
-						[ "$GHOST_PORT_INT" != "$puerto_antes" ] && registrar "ATENCION: el puerto de ghostreamy cambia de $puerto_antes a $GHOST_PORT_INT" \
-							"WARNING: the ghostreamy port changes from $puerto_antes to $GHOST_PORT_INT"
-						telegram "Lista de canales ${GHOSTLIST_URL:+descargada de ghostreamy y }recargada: $(grep -c . canalnombres 2>/dev/null) canales" \
-							"Channel list ${GHOSTLIST_URL:+downloaded from ghostreamy and }reloaded: $(grep -c . canalnombres 2>/dev/null) channels"
+						telegram "$respuesta"
+					elif [ "$REFRESCO" = "descarga" ]; then
+						respuesta=$(t "No he podido descargar la lista de ghostreamy: $LISTA_ERROR.
+Sigo con la que tenía ($(texto_lista_cargada))." \
+							"I could not download the ghostreamy list: $LISTA_ERROR.
+I keep the one I had ($(texto_lista_cargada)).")
+						[ "$LISTA_FALLO" = "enlace" ] && respuesta="$respuesta$NL$NL$(consejo_enlace)"
+						telegram "$respuesta"
 					else
-						telegram "No se ha podido leer $GHOSTLIST" "$GHOSTLIST could not be read"
+						telegram "No he podido leer los canales de $GHOSTLIST (no existe, está vacío o tiene un formato que no entiendo). Sigo con la lista que tenía ($(texto_lista_cargada))." \
+							"I could not read the channels of $GHOSTLIST (it does not exist, is empty or has a format I do not understand). I keep the list I had ($(texto_lista_cargada))."
 					fi
 
 				;;
@@ -3229,7 +3847,8 @@ then
 							printf '%s\n' "$LAN_LISTA" | cut -f 1 | grep -qxF -- "$eleccion" && iface_nueva="$eleccion"
 							;;
 						*)
-							iface_nueva=$(printf '%s\n' "$LAN_LISTA" | grep . | sed "${eleccion}q;d" | cut -f 1)
+							eleccion=$(numero_canal "$eleccion")
+							[ "$eleccion" != 0 ] && iface_nueva=$(printf '%s\n' "$LAN_LISTA" | grep . | sed "${eleccion}q;d" | cut -f 1)
 							;;
 					esac
 
@@ -3307,8 +3926,10 @@ Chosen in $CONF: $INTERFAZ_LAN. Tap another one to change it, or /lan_auto to le
 
 						*)
 
+							numero=$(numero_canal "$numero")
 							urlbase=$(sed "${numero}q;d" canalurls 2>/dev/null)
 							nombrezap=$(sed "${numero}q;d" canalnombres 2>/dev/null)
+							[ "$numero" = 0 ] && urlbase=""
 
 							if [ -z "$urlbase" ]; then
 
@@ -3323,21 +3944,64 @@ Chosen in $CONF: $INTERFAZ_LAN. Tap another one to change it, or /lan_auto to le
 								# cambio real de canal en el deco. --max-time corta
 								# la conexión por sí solo (sin depender de `timeout`,
 								# que en algunos builds de busybox no existe).
+								# Despues se pregunta a OpenWebIF en que canal
+								# esta el deco, para confirmar el cambio.
 								registrar "Comando 'zap $numero' -> $nombrezap" "Command 'zap $numero' -> $nombrezap"
 
-								curl -s --max-time 3 -o /dev/null "$urlbase"
+								canal_actual && antes_zap="$CANAL_ACTUAL" || antes_zap=""
+								codigo_zap=$(curl -s --max-time 3 -o /dev/null -w '%{http_code}' "$urlbase")
 								rc_zap=$?
 
 								# rc 28 es el corte por --max-time: aqui es lo
-								# normal y significa que el stream iba bien.
-								if [ "$rc_zap" -eq 28 ] || [ "$rc_zap" -eq 0 ]; then
-									registrar "Zap completado (curl rc=$rc_zap)" "Zap done (curl rc=$rc_zap)"
+								# normal. Si ghostreamy tarda en contestar no hay
+								# codigo HTTP (000): decide la comprobacion del canal.
+								if { [ "$rc_zap" -eq 28 ] || [ "$rc_zap" -eq 0 ]; } && { [ "$codigo_zap" = 200 ] || [ "$codigo_zap" = 000 ]; }; then
+									registrar "Zap: stream pedido (curl rc=$rc_zap, HTTP $codigo_zap)" "Zap: stream requested (curl rc=$rc_zap, HTTP $codigo_zap)"
+									sleep 2
+									if ! canal_actual; then
+										registrar "Zap: no se puede comprobar el canal (OpenWebIF no responde)" "Zap: the channel cannot be checked (OpenWebIF does not answer)"
+										telegram "Zap a $nombrezap pedido, pero no he podido comprobar en OpenWebIF si el deco ha cambiado de canal." \
+											"Zap to $nombrezap requested, but I could not check in OpenWebIF whether the box has changed channel."
+									elif mismo_canal "$CANAL_ACTUAL" "$nombrezap"; then
+										registrar "Zap confirmado: el deco esta en '$CANAL_ACTUAL'" "Zap confirmed: the box is on '$CANAL_ACTUAL'"
+										if [ "$EN_STANDBY" = 1 ]; then
+											telegram "Zap a $nombrezap hecho, pero el deco sigue en standby (/encender para verlo en la tele)." \
+												"Zap to $nombrezap done, but the box is still in standby (/power_on to see it on the TV)."
+										elif mismo_canal "$antes_zap" "$nombrezap"; then
+											telegram "El deco ya estaba en $nombrezap." "The box was already on $nombrezap."
+										else
+											telegram "Zap a $nombrezap: hecho." "Zap to $nombrezap: done."
+										fi
+									else
+										registrar "ATENCION: zap a '$nombrezap' sin efecto: el deco sigue en '${CANAL_ACTUAL:-?}'" \
+											"WARNING: zap to '$nombrezap' had no effect: the box is still on '${CANAL_ACTUAL:-?}'"
+										telegram "He pedido el zap a $nombrezap, pero el deco está en ${CANAL_ACTUAL:-un canal que no sé}. Comprueba que estén activados «Forzar zap antes de reproducir un canal» en el usuario de ghostreamy y «Saltar antes del Stream» en OpenWebIF." \
+											"I requested the zap to $nombrezap, but the box is on ${CANAL_ACTUAL:-a channel I do not know}. Check that «Force zap before playing a channel» is enabled in the ghostreamy user and «Zap before streaming» in OpenWebIF."
+									fi
 								else
-									registrar "ATENCION: el zap puede no haber funcionado (curl rc=$rc_zap)" \
-										"WARNING: the zap may not have worked (curl rc=$rc_zap)"
+									registrar "ATENCION: el zap no ha funcionado (curl rc=$rc_zap, HTTP ${codigo_zap:-?})" \
+										"WARNING: the zap has not worked (curl rc=$rc_zap, HTTP ${codigo_zap:-?})"
+									# ghostreamy gratuito solo da un canal a la vez: con un
+									# stream en curso, pedir otro canal da 401 (comprobado en
+									# un deco real). Se mira en Streaming_list de OpenWebIF.
+									en_curso=""
+									case "$codigo_zap" in 401|403) en_curso=$(streams_en_curso) ;; esac
+									case "$codigo_zap" in
+										""|000) motivo_zap=$(t "ghostreamy no responde en el puerto $GHOST_PORT_INT" "ghostreamy does not answer on port $GHOST_PORT_INT") ;;
+										401|403)
+											if [ -n "$en_curso" ]; then
+												motivo_zap=$(t "ghostreamy no deja cambiar de canal mientras está dando $en_curso a otro cliente (la versión gratuita sólo admite uno a la vez)" \
+													"ghostreamy does not allow changing channel while it is giving $en_curso to another client (the free version only allows one at a time)")
+											else
+												motivo_zap=$(t "ghostreamy rechaza la URL del canal (HTTP $codigo_zap): la lista cargada es vieja o el usuario ha cambiado; prueba /actualizar_canales" \
+													"ghostreamy rejects the channel URL (HTTP $codigo_zap): the loaded list is old or the user has changed; try /update_channels")
+											fi ;;
+										404) motivo_zap=$(t "ghostreamy ya no tiene ese canal (HTTP 404): la lista cargada es vieja; manda /actualizar_canales" \
+											"ghostreamy no longer has that channel (HTTP 404): the loaded list is old; send /update_channels") ;;
+										*) motivo_zap=$(t "ghostreamy ha contestado HTTP $codigo_zap" "ghostreamy has answered HTTP $codigo_zap") ;;
+									esac
+									telegram "No he podido hacer zap a $nombrezap: $motivo_zap." "I could not zap to $nombrezap: $motivo_zap."
 								fi
-
-								telegram "Zap a $nombrezap" "Zap to $nombrezap"
 
 							fi
 
@@ -3354,6 +4018,9 @@ Chosen in $CONF: $INTERFAZ_LAN. Tap another one to change it, or /lan_auto to le
 
 					registrar "Comando 'estado'" "Command 'status'"
 					enviar_estado
+					# Despues del resumen, para no hacerlo esperar: si hay una
+					# version nueva, va en un mensaje aparte.
+					comprobar_version && avisar_version_nueva siempre
 
 				;;
 
@@ -3373,9 +4040,11 @@ Chosen in $CONF: $INTERFAZ_LAN. Tap another one to change it, or /lan_auto to le
 
 					registrar "Comando 'encender'" "Command 'power_on'"
 
-					powerstate 4 "$(t "salir de standby" "leave standby")"
-
-					telegram "Encendiendo el deco (saliendo de standby)" "Switching the box on (leaving standby)"
+					if powerstate 4 "$(t "salir de standby" "leave standby")"; then
+						telegram "Encendiendo el deco (saliendo de standby)" "Switching the box on (leaving standby)"
+					else
+						aviso_powerstate_fallido "encender el deco" "switch the box on"
+					fi
 
 				;;
 
@@ -3386,9 +4055,11 @@ Chosen in $CONF: $INTERFAZ_LAN. Tap another one to change it, or /lan_auto to le
 
 					registrar "Comando 'suspender'" "Command 'standby'"
 
-					powerstate 5 "standby"
-
-					telegram "Deco a standby (no profundo)" "Box to standby (not deep)"
+					if powerstate 5 "standby"; then
+						telegram "Deco a standby (no profundo)" "Box to standby (not deep)"
+					else
+						aviso_powerstate_fallido "poner el deco en standby" "put the box in standby"
+					fi
 
 				;;
 
@@ -3415,7 +4086,7 @@ Chosen in $CONF: $INTERFAZ_LAN. Tap another one to change it, or /lan_auto to le
 
 						telegram "Apagando el deco (apagado profundo)" "Switching the box off (deep standby)"
 
-						powerstate 1 "$(t "apagado profundo" "deep standby")"
+						powerstate 1 "$(t "apagado profundo" "deep standby")" || aviso_powerstate_fallido "apagar el deco" "switch the box off"
 
 					fi
 
@@ -3466,7 +4137,7 @@ Chosen in $CONF: $INTERFAZ_LAN. Tap another one to change it, or /lan_auto to le
 
 						telegram "Reiniciando el deco..." "Rebooting the box..."
 
-						powerstate 2 "$(t "reinicio del deco" "box reboot")"
+						powerstate 2 "$(t "reinicio del deco" "box reboot")" || aviso_powerstate_fallido "reiniciar el deco" "reboot the box"
 
 					fi
 
@@ -3626,7 +4297,7 @@ Chosen in $CONF: $INTERFAZ_LAN. Tap another one to change it, or /lan_auto to le
 
 		fi
 
-	done
+	done 3<<< "$MENSAJES"
 
 fi
 
@@ -3928,6 +4599,63 @@ if [ -n "$VIVOS$PEND$ESTADO" ]; then
 
 fi
 
+# Refresco de la lista tras el arranque (ver REFRESCO DE LA LISTA AL ARRANCAR).
+if [ "$refresco_cuando" -ge 0 ] && [ "$SECONDS" -ge "$refresco_cuando" ]; then
+	refresco_intento=$((refresco_intento + 1))
+	refresco_cuando=-1
+	habia_canales=0
+	[ -s canalnombres ] && habia_canales=1
+	if refrescar_lista; then
+		if [ "$habia_canales" = 0 ]; then
+			telegram "Ya tengo la lista de canales: $(texto_lista_cargada)." "I have the channel list now: $(texto_lista_cargada)."
+		else
+			case "$REFRESCO_MARCA" in
+				""|IGUAL) ;;
+				*) telegram "He vuelto a descargar la lista de ghostreamy al arrancar y ha cambiado: $(texto_lista_cargada).$NL$REFRESCO_TEXTO" \
+					"I downloaded the ghostreamy list again at startup and it has changed: $(texto_lista_cargada).$NL$REFRESCO_TEXTO" ;;
+			esac
+		fi
+	elif [ "$REFRESCO" = "descarga" ] && [ "$LISTA_FALLO" = "red" ] && [ "$refresco_intento" -lt "$REFRESCO_INTENTOS" ]; then
+		# ghostreamy aun no responde: otro intento dentro de un minuto.
+		refresco_cuando=$((SECONDS + 60))
+	elif [ "$REFRESCO" = "descarga" ]; then
+		respuesta=$(t "Al arrancar no he podido descargar la lista de ghostreamy: $LISTA_ERROR.
+Sigo con la que tenía ($(texto_lista_cargada))." \
+			"At startup I could not download the ghostreamy list: $LISTA_ERROR.
+I keep the one I had ($(texto_lista_cargada)).")
+		[ "$LISTA_FALLO" = "enlace" ] && respuesta="$respuesta$NL$NL$(consejo_enlace)"
+		telegram "$respuesta"
+	else
+		telegram "Al arrancar he descargado la lista de ghostreamy, pero no he podido leer sus canales. Sigo con la que tenía ($(texto_lista_cargada))." \
+			"At startup I downloaded the ghostreamy list, but I could not read its channels. I keep the one I had ($(texto_lista_cargada))."
+	fi
+fi
+
+# Reintento de la comprobacion de version (ver VERSION NUEVA AL ARRANCAR).
+if [ "$version_cuando" -ge 0 ] && [ "$SECONDS" -ge "$version_cuando" ]; then
+	version_intento=$((version_intento + 1))
+	version_cuando=-1
+	comprobar_version
+	if [ "$VERSION_EST" = "nueva" ]; then
+		avisar_version_nueva
+	elif [ "$VERSION_EST" = "red" ] && [ "$version_intento" -lt "$VERSION_INTENTOS" ]; then
+		version_cuando=$((SECONDS + VERSION_ESPERA))
+	fi
+fi
+
+# Comprobacion diaria de version (ver VERSION NUEVA).
+if [ "$version_cuando" -lt 0 ] && [ "$SECONDS" -ge "$version_diaria_cuando" ]; then
+	hoy_y_hora
+	if [ "$HORA" -ge "$VERSION_HORA" ] && [ "$version_dia" != "$HOY" ]; then
+		if comprobar_version; then
+			version_dia=$HOY
+			avisar_version_nueva
+		else
+			version_diaria_cuando=$((SECONDS + 3600))
+		fi
+	fi
+fi
+
 # Latido cada ~30 minutos (360 ciclos de 5s): sirve para saber, leyendo
 # el log, que el bot ha seguido vivo aunque no pasara nada.
 ciclos=$((ciclos + 1))
@@ -3937,9 +4665,8 @@ if [ $((ciclos % 360)) -eq 0 ]; then
 		"Heartbeat: $ciclos cycles | offset $OFFSET | cached IP ${myip:-(not checked)} | streams=$N_ESTADO | consecutive network failures=$fallos_red"
 fi
 
-# Pausa entre ciclos: es la resolucion temporal de todo el bot. Un comando se
-# atiende en el siguiente ciclo, un stream se confirma tras 2 ciclos y el latido
-# del log cuenta 360 ciclos (~30 min).
-sleep 5
+# No hay sleep: la pausa entre ciclos es la espera del sondeo largo de Telegram
+# (ESPERA_TG, al principio del ciclo). Un stream se confirma tras 2 ciclos y el
+# latido del log cuenta 360 ciclos (~30 min).
 
 done

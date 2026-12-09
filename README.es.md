@@ -18,7 +18,7 @@ El bot habla **español o inglés**: lo eliges al instalarlo y lo puedes cambiar
 - **Avisa** cuando empieza una grabación y cuando alguien empieza o deja de ver un stream (con su IP y el canal).
 - **Corta los streams** que estén en curso (`/parar_stream`).
 - **`/estado`**: de un vistazo, si todo funciona (OpenWebIF, ghostreamy, OSCam, canales, grabaciones…).
-- **Se actualiza solo** desde este repositorio cuando se lo pides.
+- **Se actualiza solo** desde este repositorio cuando se lo pides, y te avisa cuando hay una versión nueva (al arrancar, una vez al día y en `/estado`).
 
 Sólo obedece a **tu** chat de Telegram; los mensajes de cualquier otra persona se ignoran.
 

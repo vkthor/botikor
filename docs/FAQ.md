@@ -20,29 +20,40 @@ First of all: send **`/status`** to the bot. In one message it tells you what an
    ```
 
    - **`ERROR: .../botikor.conf does not exist`:** the bot is not set up. Run it by hand once, from a terminal: `/usr/script/botikor.sh`.
-   - **`getUpdates without a valid answer`:** the box has no Internet, or the token is no longer valid (for example, because you regenerated it in @BotFather). To change the token, follow these steps:
+   - **`getUpdates without a valid answer`:** the box has no Internet.
+   - **`Telegram rejects the TOKEN`:** the token is no longer valid (for example, because you regenerated it in @BotFather). To change the token, follow these steps:
      1. stop the bot with `/etc/init.d/botikor stop`;
      2. run `/usr/script/botikor.sh --setup`.
 3. **Are you writing from the right chat?** The bot only obeys the chat that was set up and doesn't answer anyone else. If you changed your Telegram account, set it up again.
-4. **Are two bots using the same token?** For example, another copy of the script on another box. Telegram splits the messages between them and each one only sees some of them. Use a different bot for each box.
+4. **Are two bots using the same token?** For example, another copy of the script on another box. Telegram splits the messages between them and each one only sees some of them. The bot warns you ("another program is reading the messages of this bot"). Use a different bot for each box. On the same box it can't happen: if a BOTikor is already running, another one does not start.
 
-## `/zap` answers, but the TV doesn't change channel
+## `/zap` says the box has not changed channel
 
-The two "zap" settings are missing (see the [installation guide](INSTALL.md), steps 1 and 2):
+After each `/zap` the bot asks OpenWebIF which channel the box is on. If it answers "I requested the zap to X, but the box is on Y", the two "zap" settings are missing (see the [installation guide](INSTALL.md), steps 1 and 2):
 
 - in the **ghostreamy user**: the option to force a zap before playing a channel («Forzar zap antes de reproducir un canal» in the Spanish interface);
 - in **OpenWebIF**: "Zap before streaming".
 
-**Both** are needed. The bot cannot check whether the TV has changed: it only asks ghostreamy for the channel.
+**Both** are needed.
+
+If it answers that ghostreamy "no longer has that channel (HTTP 404)", the list loaded in the bot is old: send `/update_channels`.
+
+If it answers that ghostreamy "does not allow changing channel while it is giving …", someone is watching another channel through ghostreamy: the free version only allows one client at a time. Try again when it ends (or with `/stop_stream`).
 
 ## `/list` says there are no channels, or `/update_channels` fails
 
-- `/status` tells you whether **ghostreamy answers** and where the list comes from.
-- **"could not download it (… 401)":** the "m3u URL" is no longer valid. It happens if you changed the password or deleted the list in ghostreamy. Copy it again from ghostreamy → Lists and set up the bot again.
-- **"could not download it (… Couldn't connect)":** ghostreamy is not running, or it listens on another port.
-- **"what was downloaded is not an m3u list with channels":** the address is not the one from the "m3u URL" button, or the list is empty.
+- `/status` tells you whether **ghostreamy answers** and whether **the list link works**.
+- **"ghostreamy rejects the list link (HTTP 401)":** the "m3u URL" is no longer valid. It happens if you changed or deleted the ghostreamy user, or its password. Copy it again from ghostreamy → Lists and set up the bot again.
+- **"the list arrives empty":** that list no longer exists in ghostreamy, or it has no channels. It happens if you deleted it or created another one (each list has its own link). Do the same: copy the "m3u URL" of the right list and set up the bot again.
+- **"ghostreamy does not answer on port …":** ghostreamy is not running, or it listens on another port.
 
 If `/update_channels` fails, the bot keeps using the previous list.
+
+## `/update_channels` doesn't bring the changes I made in ghostreamy
+
+The bot always tells you which list it has downloaded (its name in ghostreamy, for example «Vk») and what has changed. If it answers "No changes", you have probably edited **another** of your lists: the bot only downloads the one of its "m3u URL". Either make the changes in the list it names, or copy the "m3u URL" of the other one in ghostreamy → Lists and set up the bot again.
+
+At startup, the bot downloads the list again by itself and tells you if it has changed.
 
 ## The `/channel` link doesn't work away from home
 
