@@ -18,7 +18,7 @@ This guide takes you from zero to a working bot. Allow about half an hour. You d
 Open the ghostreamy web page in your browser: `http://BOX-IP:3138`. The port may be different if you changed it.
 
 1. **A single user.** BOTikor works with one ghostreamy user. If you have several, decide which one the bot will use and give it a long password.
-2. **Enable the option to force a zap before playing a channel** for that user (menu **Users** → edit the user; in the Spanish interface it is called «Forzar zap antes de reproducir un canal»). Without it, `/zap` opens the channel but the TV at home doesn't change.
+2. **Enable the option to force a zap before playing a channel** for that user (menu **Users** → edit the user; in the Spanish interface it is called «Forzar zap antes de reproducir un canal»). Without it, `/zap` opens the channel but the TV at home doesn't change (the bot tells you so).
 3. **Have a channel list ready** for that user (menus **Bouquets** and **Lists**). It is the one you will see with `/list`. If it doesn't fit in one Telegram message, the bot sends it in several.
 4. **Copy its address.** In **Lists**, next to the list you want to use, press the **"m3u URL"** button. The address is copied to the clipboard; paste it into a notepad, because you will use it in step 6.
    - It appears once for each network of the box; it doesn't matter which one you copy.
@@ -89,11 +89,11 @@ You can close the terminal now.
 
 ## 7. Check that it works
 
-In Telegram, your bot will have sent you "BOTikor v… started", with the box's public IP (WAN) and local IP (LAN). Try:
+In Telegram, your bot will have sent you "BOTikor v… started", with the box's public IP (WAN) and local IP (LAN), and how many channels it has loaded and from which list. Try:
 
 - `/status`: tells you whether everything answers (OpenWebIF, ghostreamy, OSCam, channels…).
 - `/list`: your numbered channels.
-- `/zap 1`: the TV at home should switch to channel 1.
+- `/zap 1`: the TV at home switches to channel 1, and the bot confirms it.
 - `/channel_local 1`: the links to watch channel 1 on another device at home (VLC, Kodi…), no router changes needed.
 
 If the box has several local IPs that could do (for example, cable and Wi-Fi in the same network), the bot asks you which one to use: tap the one you want (`/lan_1`, `/lan_2`…). It is saved as `INTERFAZ_LAN=` in `botikor.conf`, and you can change it at any time with `/lan`.
@@ -108,7 +108,7 @@ If something doesn't work, see the [frequently asked questions](FAQ.md).
 2. Create a rule:
    - **external port:** whichever you want, for example `3838`;
    - **destination IP:** the box's;
-   - **internal port:** ghostreamy's, usually `3939`.
+   - **internal port:** ghostreamy's, `3138` unless you changed it.
 3. The external port you chose is the one BOTikor must have in `GHOST_PORT_EXT` (question 5 of step 6).
 
 Keep in mind:
@@ -119,7 +119,7 @@ Keep in mind:
 
 ## Updating
 
-Send `/update_botikor` to the bot. If there is a newer version:
+The bot tells you when there is a new version: at startup, once a day (at 12:00) and in `/status`. To install it, send `/update_botikor` to the bot. If there is a newer version:
 
 1. it downloads it from this repository;
 2. it checks that it hasn't been tampered with;

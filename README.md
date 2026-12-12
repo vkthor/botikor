@@ -56,8 +56,8 @@ Each command has an English and a Spanish name, and the bot accepts both whateve
 | `/channel X` | `/canal X` | Link to watch channel X away from home (and the transcoded one, if there is one). |
 | `/channel_local X` | `/canal_local X` | The same links with the box's address in your home network, to watch channel X at home. |
 | `/lan` | `/lan` | The box's local IPs and which one `/channel_local` uses; `/lan_N` chooses another one. |
-| `/zap X` | `/zap X` | Puts channel X on the box. |
-| `/update_channels` | `/actualizar_canales` | Downloads the channel list from ghostreamy again. |
+| `/zap X` | `/zap X` | Puts channel X on the box and checks that it has changed. |
+| `/update_channels` | `/actualizar_canales` | Downloads the channel list from ghostreamy again and tells you which list it is and what has changed. |
 | `/status` | `/estado` | Summary of whether everything works. |
 | `/language X` | `/idioma X` | Changes the bot's language right away: `/language en` (English) or `/language es` (Spanish). |
 | `/log` | `/log` | Sends you the bot's log (to look for problems). |

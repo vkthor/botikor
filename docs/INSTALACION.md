@@ -18,7 +18,7 @@ Esta guía te lleva de cero a tener el bot funcionando. Calcula una media hora. 
 Abre la web de ghostreamy desde el navegador: `http://IP-DEL-DECO:3138`. El puerto puede ser otro si lo cambiaste.
 
 1. **Un solo usuario.** BOTikor trabaja con un único usuario de ghostreamy. Si tienes varios, decide cuál usará el bot y ponle una contraseña larga.
-2. **Activa «Forzar zap antes de reproducir un canal»** en ese usuario (menú **Usuarios** → editar el usuario). Sin esto, `/zap` abre el canal pero la tele de casa no cambia.
+2. **Activa «Forzar zap antes de reproducir un canal»** en ese usuario (menú **Usuarios** → editar el usuario). Sin esto, `/zap` abre el canal pero la tele de casa no cambia (el bot te lo dice).
 3. **Ten hecha una lista de canales** para ese usuario (menú **Bouquets** y **Listas**). Es la que verás con `/lista`. Si no cabe en un mensaje de Telegram, el bot la manda en varios.
 4. **Copia su dirección.** En **Listas**, junto a la lista que quieras usar, pulsa el botón **«m3u URL»**. La dirección se copia al portapapeles; pégala en un bloc de notas, porque la usarás en el paso 6.
    - Aparece una vez por cada red del deco; da igual cuál copies.
@@ -89,11 +89,11 @@ Ya puedes cerrar la terminal.
 
 ## 7. Comprueba que funciona
 
-En Telegram, tu bot te habrá escrito «BOTikor v… iniciado», con la IP pública (WAN) y la IP local (LAN) del deco. Prueba:
+En Telegram, tu bot te habrá escrito «BOTikor v… iniciado», con la IP pública (WAN) y la IP local (LAN) del deco, y cuántos canales ha cargado y de qué lista. Prueba:
 
 - `/estado`: te dice si todo responde (OpenWebIF, ghostreamy, OSCam, canales…).
 - `/lista`: tus canales numerados.
-- `/zap 1`: la tele de casa debería cambiar al canal 1.
+- `/zap 1`: la tele de casa cambia al canal 1, y el bot te lo confirma.
 - `/canal_local 1`: los enlaces para ver el canal 1 en otro aparato de casa (VLC, Kodi…), sin tocar el router.
 
 Si el deco tiene varias IP locales que pueden valer (por ejemplo, cable y wifi en la misma red), el bot te pregunta cuál usar: toca la que quieras (`/lan_1`, `/lan_2`…). Se guarda como `INTERFAZ_LAN=` en `botikor.conf` y puedes cambiarla cuando quieras con `/lan`.
@@ -108,7 +108,7 @@ Si algo no va, mira las [preguntas frecuentes](FAQ.es.md).
 2. Crea una regla:
    - **puerto externo:** el que quieras, por ejemplo `3838`;
    - **IP de destino:** la del deco;
-   - **puerto interno:** el de ghostreamy, normalmente `3939`.
+   - **puerto interno:** el de ghostreamy, `3138` si no lo cambiaste.
 3. El puerto externo que hayas elegido es el que tiene que tener BOTikor en `GHOST_PORT_EXT` (pregunta 5 del paso 6).
 
 Ten en cuenta:
@@ -119,7 +119,7 @@ Ten en cuenta:
 
 ## Actualizar
 
-Envía `/actualizar_botikor` al bot. Si hay una versión más nueva:
+El bot te avisa cuando hay una versión nueva: al arrancar, una vez al día (a las 12:00) y en `/estado`. Para instalarla, envía `/actualizar_botikor` al bot. Si hay una versión más nueva:
 
 1. la descarga de este repositorio;
 2. comprueba que no está alterada;

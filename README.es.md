@@ -56,8 +56,8 @@ Cada comando tiene un nombre en español y otro en inglés, y el bot acepta los 
 | `/canal X` | `/channel X` | Enlace para ver el canal X fuera de casa (y el transcodificado, si lo hay). |
 | `/canal_local X` | `/channel_local X` | Los mismos enlaces con la dirección del deco en la red de casa, para ver el canal X en casa. |
 | `/lan` | `/lan` | Las IP locales del deco y cuál usa `/canal_local`; `/lan_N` elige otra. |
-| `/zap X` | `/zap X` | Pone el canal X en el deco. |
-| `/actualizar_canales` | `/update_channels` | Vuelve a descargar la lista de canales de ghostreamy. |
+| `/zap X` | `/zap X` | Pone el canal X en el deco y comprueba que ha cambiado. |
+| `/actualizar_canales` | `/update_channels` | Vuelve a descargar la lista de canales de ghostreamy y te dice qué lista es y qué ha cambiado. |
 | `/estado` | `/status` | Resumen de si todo funciona. |
 | `/idioma X` | `/language X` | Cambia el idioma del bot al momento: `/idioma es` (español) o `/idioma en` (inglés). |
 | `/log` | `/log` | Te envía el registro del bot (para buscar fallos). |
