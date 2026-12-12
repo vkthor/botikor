@@ -106,7 +106,7 @@ Si algo no va, mira las [preguntas frecuentes](FAQ.es.md).
 
 1. En la web de tu router, busca **«Redirección de puertos»**, *Port forwarding* o *NAT*.
 2. Crea una regla:
-   - **puerto externo:** el que quieras, por ejemplo `3838`;
+   - **puerto externo:** el que quieras, por ejemplo `3131`;
    - **IP de destino:** la del deco;
    - **puerto interno:** el de ghostreamy, `3138` si no lo cambiaste.
 3. El puerto externo que hayas elegido es el que tiene que tener BOTikor en `GHOST_PORT_EXT` (pregunta 5 del paso 6).

@@ -106,7 +106,7 @@ If something doesn't work, see the [frequently asked questions](FAQ.md).
 
 1. In your router's web page, look for **"Port forwarding"** or *NAT*.
 2. Create a rule:
-   - **external port:** whichever you want, for example `3838`;
+   - **external port:** whichever you want, for example `3131`;
    - **destination IP:** the box's;
    - **internal port:** ghostreamy's, `3138` unless you changed it.
 3. The external port you chose is the one BOTikor must have in `GHOST_PORT_EXT` (question 5 of step 6).
